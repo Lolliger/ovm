@@ -12,6 +12,17 @@ $statuses = registration_statuses();
     </div>
     <?php if ($message): ?><div class="notice notice-ok" role="status"><?= e($message) ?></div><?php endif; ?>
     <?php if ($error): ?><div class="notice notice-error" role="alert"><?= e($error) ?></div><?php endif; ?>
+    <?php $mfaOn = mfa_available($account) && mfa_enabled($account); ?>
+    <?php if (mfa_available($account) && !$mfaOn && empty($_SESSION['portal']['mfa_later'])): ?>
+      <div class="portal-card mfa-hint" role="region" aria-label="Account security">
+        <div><h2>Secure your account</h2>
+          <p>We recommend adding a <strong>passkey</strong> (log in with your fingerprint, face or device PIN) or an <strong>authenticator app</strong>. Then nobody can get into your account with just your password. It takes less than a minute.</p></div>
+        <div class="mfa-hint-actions">
+          <a class="btn" href="<?= e(portal_link('security')) ?>">Set up now</a>
+          <form method="post" action="<?= e(portal_link()) ?>"><?= csrf_field() ?><input type="hidden" name="a" value="mfa_later"><button class="btn-link" type="submit">Later</button></form>
+        </div>
+      </div>
+    <?php endif; ?>
     <?php if ($resCtx = res_context(null)): ?>
       <a class="portal-res" href="<?= e(portal_link('resolution')) ?>">
         <span class="kicker">Resolution editor</span>
@@ -263,6 +274,13 @@ $statuses = registration_statuses();
       </article>
     <?php endforeach; ?>
 
+    <?php if (mfa_available($account)): ?>
+      <a class="portal-res portal-security-link" href="<?= e(portal_link('security')) ?>">
+        <span class="kicker">Login &amp; security</span>
+        <strong><?= $mfaOn ? 'Your account is protected ✓' : 'Add a passkey or two-factor authentication' ?></strong>
+        <span><?= $mfaOn ? 'Manage passkeys, authenticator app and recovery codes →' : 'Recommended – log in with fingerprint or face, and keep others out →' ?></span>
+      </a>
+    <?php endif; ?>
     <details class="portal-card change-password"<?= $error && ($_POST['a'] ?? '') === 'password' ? ' open' : '' ?>>
       <summary><h2>Change password</h2></summary>
       <form class="form" method="post" action="<?= e(portal_link()) ?>">

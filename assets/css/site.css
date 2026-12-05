@@ -1080,3 +1080,43 @@ body.print-page { background: #fff; padding: 2rem 1rem; }
 .committee-reports { margin-top: 0.5rem; }
 .downloads-sub { font-size: 1.15rem; margin: 1.5rem 0 0.5rem; }
 .downloads-sub a { color: inherit; }
+
+/* Login & security: passkeys, authenticator app */
+.mfa-hint { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; }
+.mfa-hint > div:first-child { flex: 1 1 20rem; }
+.mfa-hint h2 { font-size: 1.35rem; margin: 0 0 0.35rem; }
+.mfa-hint p { margin: 0; }
+.mfa-hint-actions { display: flex; align-items: center; gap: 1rem; }
+.mfa-hint-actions form { margin: 0; }
+.passkey-login { margin: 1.5rem 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+.passkey-login p { margin: 0; }
+.or-line { align-self: stretch; display: flex; align-items: center; gap: 0.75rem; color: var(--muted); font-size: 0.875rem; }
+.or-line::before, .or-line::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.mfa-passkey { margin-bottom: 1.5rem; align-items: flex-start; gap: 0.5rem; }
+.mfa-passkey p { margin: 0; }
+.input-code { font-size: 1.4rem; letter-spacing: 0.25em; font-variant-numeric: tabular-nums; max-width: 12rem; }
+.security .portal-card { margin-bottom: 1.25rem; gap: 0.9rem; }
+.security .portal-card h2 { font-size: 1.4rem; display: flex; align-items: center; gap: 0.6rem; }
+.security .portal-card p { margin: 0; }
+.sec-state { padding: 0.85rem 1.1rem; border-radius: var(--radius); margin: 0 0 1.25rem; font-weight: 600; }
+.sec-state.on { background: color-mix(in srgb, #12784a 12%, var(--surface)); color: #12784a; }
+.sec-state.off { background: color-mix(in srgb, #f79009 14%, var(--surface)); }
+.sec-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.sec-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+.sec-list li span { display: flex; flex-direction: column; }
+.sec-list small { color: var(--muted); }
+.sec-list form { margin: 0; }
+.sec-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; }
+.sec-add .field { flex: 1 1 14rem; margin: 0; }
+.security details summary { list-style: none; cursor: pointer; display: inline-flex; }
+.security details summary::-webkit-details-marker { display: none; }
+.sec-steps { margin: 1rem 0 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 1rem; }
+.sec-steps .qr { width: 11rem; margin: 0.6rem 0; padding: 0.4rem; background: #fff; border: 1px solid var(--line); border-radius: 0.5rem; line-height: 0; }
+.sec-steps .qr svg { width: 100%; height: auto; }
+.sec-steps .secret { word-break: break-all; }
+.sec-inline { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 0.5rem; }
+.recovery-box { border-color: #f0c36d; background: #fffaeb; }
+.recovery-codes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.4rem 1rem; }
+.recovery-codes code { font-size: 1.05rem; letter-spacing: 0.04em; }
+.recovery-box .btn-ghost { align-self: flex-start; }
+.btn-link.danger { color: #b42318; }

@@ -6,7 +6,7 @@ require dirname(__DIR__) . '/lib/admin.php';
 require dirname(__DIR__) . '/lib/registration.php';
 require_once dirname(__DIR__) . '/lib/allocation.php';
 require_once dirname(__DIR__) . '/lib/codes_api.php';
-require dirname(__DIR__) . '/lib/totp.php';
+require_once dirname(__DIR__) . '/lib/totp.php';
 require dirname(__DIR__) . '/lib/updater.php';
 require dirname(__DIR__) . '/lib/deploy.php';
 require dirname(__DIR__) . '/lib/hub.php';
@@ -503,6 +503,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     flash('Passwort des Laptop-Kontos geändert. Bereits angemeldete Laptops bleiben angemeldet, bis sie sich abmelden.');
                 }
                 redirect(admin_url(['s' => 'resolutions']));
+
+            case 'reg_mfa_reset':
+                foreach (read_json(REGISTRATIONS_FILE) as $r) {
+                    if (($r['id'] ?? '') === ($_POST['id'] ?? '') && ($r['code'] ?? '') !== '') {
+                        mfa_reset(normalize_code($r['code']));
+                        audit('registration.mfa_reset', 'id ' . $r['id']);
+                        mfa_notify(normalize_code($r['code']), 'All passkeys, the authenticator app and the recovery codes were removed by the organisers. You can now log in with your code and password and set them up again.');
+                        flash('Passkeys, Authenticator-App und Notfall-Codes von ' . format_code($r['code']) . ' entfernt. Die Person kann sich jetzt wieder nur mit Kennung und Passwort anmelden.');
+                    }
+                }
+                redirect(admin_url(['s' => 'registrations', 'open' => (string) ($_POST['id'] ?? '')]) . '#reg-' . rawurlencode((string) ($_POST['id'] ?? '')));
 
             case 'reg_sendcreds':
                 $reg = null;
@@ -1696,7 +1707,8 @@ function view_registrations(): void
     <div class="summary">
       <div><h3>Nach Teilnahmeart</h3><ul><?php foreach ($byRole as $k => $n): ?><li><span><?= e((string) $k) ?></span><strong><?= $n ?></strong></li><?php endforeach; ?></ul></div>
       <div><h3>Status</h3><ul><?php foreach ($byStatus as $k => $n): ?><li><span><?= e((string) $k) ?></span><strong><?= $n ?></strong></li><?php endforeach; ?>
-        <li><span>Position Papers abgegeben</span><strong><?= $papers ?></strong></li></ul></div>
+        <li><span>Position Papers abgegeben</span><strong><?= $papers ?></strong></li>
+        <li><span>Mit Passkey oder 2FA geschützt</span><strong><?= count(array_filter($regs, fn ($r) => ($c = normalize_code((string) ($r['code'] ?? ''))) !== '' && mfa_available($c) && mfa_enabled($c))) ?></strong></li></ul></div>
       <div><h3>Erstwunsch Gremium</h3><ul><?php foreach ($byCommittee as $k => $n): ?><li><span><?= e((string) $k) ?></span><strong><?= $n ?></strong></li><?php endforeach; ?></ul></div>
     </div>
     <input type="search" class="filter" placeholder="Suchen (Kennung, E-Mail, Land …)" data-filter=".reg">
@@ -1713,6 +1725,9 @@ function view_registrations(): void
             <?php endif; ?>
           </summary>
           <dl>
+            <?php $acc = normalize_code((string) ($r['code'] ?? '')); if ($acc !== '' && mfa_available($acc)): $pkN = count(account_passkeys($acc)); ?>
+              <dt>Anmeldeschutz</dt><dd><?= mfa_enabled($acc) ? e(implode(' + ', array_filter([$pkN ? $pkN . ' Passkey' . ($pkN === 1 ? '' : 's') : '', account_totp_on($acc) ? 'Authenticator-App' : '']))) . ' · ' . recovery_left($acc) . ' Notfall-Codes übrig' : 'nur Passwort' ?></dd>
+            <?php endif; ?>
             <?php foreach ($fields as $k => [$label]): ?>
               <?php if (($r[$k] ?? '') !== ''): ?><dt><?= e($label) ?></dt><dd><?= nl2br(e($k === 'code' ? format_code($r[$k]) : $r[$k])) ?></dd><?php endif; ?>
             <?php endforeach; ?>
@@ -1734,6 +1749,9 @@ function view_registrations(): void
               <a class="btn-ghost" href="<?= e(admin_url(['s' => 'paper', 'id' => $r['id']])) ?>">Position Paper herunterladen (<?= e(human_size((int) $r['paper']['size'])) ?>, <?= e(date('d.m.Y', strtotime($r['paper']['uploaded']))) ?>)</a>
             <?php endif; ?>
             <a class="btn-ghost" href="<?= e(admin_url(['s' => 'certificate', 'id' => $r['id']])) ?>" target="_blank">Zertifikat (Vorschau)</a>
+            <?php $acc = normalize_code((string) ($r['code'] ?? '')); if ($acc !== '' && mfa_available($acc) && mfa_enabled($acc)): ?>
+              <form method="post" data-confirm="Passkeys, Authenticator-App und Notfall-Codes von <?= e(format_code($acc)) ?> entfernen? Nur machen, wenn die Person sich gemeldet hat und ihr sicher seid, dass sie es ist (z. B. persönlich). Danach reicht wieder Kennung + Passwort."><?= csrf_field() ?><input type="hidden" name="a" value="reg_mfa_reset"><input type="hidden" name="id" value="<?= e($r['id']) ?>"><button class="btn-ghost">Passkeys &amp; 2FA zurücksetzen</button></form>
+            <?php endif; ?>
             <form method="post" data-confirm="Neues Passwort erzeugen und zusammen mit der Kennung an <?= e($r['email']) ?> schicken? Das bisherige Passwort gilt dann nicht mehr."><?= csrf_field() ?><input type="hidden" name="a" value="reg_sendcreds"><input type="hidden" name="id" value="<?= e($r['id']) ?>"><button class="btn-ghost">Neue Zugangsdaten senden</button></form>
             <form method="post" data-confirm="Anmeldung wirklich löschen? Ein hochgeladenes Position Paper wird mitgelöscht."><?= csrf_field() ?><input type="hidden" name="a" value="reg_delete"><input type="hidden" name="id" value="<?= e($r['id']) ?>"><button class="btn-ghost danger">Anmeldung löschen</button></form>
           </div>

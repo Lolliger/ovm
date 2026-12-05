@@ -13,6 +13,7 @@ require_once __DIR__ . '/audit.php';
 require_once __DIR__ . '/allocation.php';
 require_once __DIR__ . '/reports.php';
 require_once __DIR__ . '/gallery.php';
+require_once __DIR__ . '/mfa.php';
 
 const LOGIN_TOKEN_TTL = 1800;       // link valid for 30 minutes
 const PORTAL_IDLE = 2 * 3600;       // logged out after 2 h without activity
@@ -124,7 +125,8 @@ function generate_password(): string
 function set_account_password(string $account, string $password): void
 {
     update_json(ACCOUNTS_FILE, function (array $accounts) use ($account, $password) {
-        $accounts[$account] = ['hash' => password_hash($password, PASSWORD_DEFAULT), 'changed' => date('c')];
+        // Passkeys, app and recovery codes stay when the password changes.
+        $accounts[$account] = ['hash' => password_hash($password, PASSWORD_DEFAULT), 'changed' => date('c')] + ($accounts[$account] ?? []);
         return $accounts;
     });
 }
@@ -589,6 +591,8 @@ function login_route(?string $sub): void
                 $error = 'Too many attempts. Please try again later.';
             } elseif (($account = consume_login_token((string) ($_POST['token'] ?? ''))) && !login_allowed($account)) {
                 $error = login_closed_message();
+            } elseif ($account && mfa_enabled($account)) {
+                mfa_begin($account, portal_home());
             } elseif ($account) {
                 portal_login($account);
                 redirect_to(portal_home());
@@ -597,6 +601,68 @@ function login_route(?string $sub): void
             }
         }
         render('portal-link', ['title' => 'Log in', 'token' => $token, 'error' => $error]);
+        return;
+    }
+
+    if ($sub === 'passkey') {
+        // Passkey buttons (JSON): log in without code, or the second step after the password.
+        if (!$post || !json_csrf_ok()) {
+            json_reply(['error' => 'Your session expired. Please reload the page.'], 400);
+        }
+        $in = json_request();
+        $pending = mfa_pending();
+        $second = ($in['mode'] ?? '') === 'mfa';
+        if ($second && !$pending) {
+            json_reply(['error' => 'Please log in with your code and password again.', 'restart' => url('login')], 400);
+        }
+        if (($in['step'] ?? '') === 'options') {
+            json_reply($second ? webauthn_login_options('mfa', array_column(account_passkeys($pending['account']), 'id'), 'preferred')
+                : webauthn_login_options('login', [], 'required'));
+        }
+        if (rate_limited('portal-passkey', 30, 900)) {
+            json_reply(['error' => 'Too many attempts. Please wait 15 minutes and try again.'], 429);
+        }
+        try {
+            $account = mfa_passkey_login($second ? $pending['account'] : null, (array) ($in['credential'] ?? []));
+        } catch (RuntimeException $e) {
+            audit_error('portal.passkey_failed', 'portal');
+            json_reply(['error' => $e->getMessage()], 400);
+        }
+        if (!login_allowed($account)) {
+            json_reply(['error' => login_closed_message()], 403);
+        }
+        $next = $second ? $pending['next'] : portal_after_login();
+        unset($_SESSION['mfa_pending']);
+        portal_login($account);
+        audit('portal.login_passkey', format_code($account), 'portal');
+        json_reply(['ok' => true, 'next' => $next]);
+    }
+
+    if ($sub === 'verify') {
+        $pending = mfa_pending();
+        if (!$pending) {
+            redirect_to(url('login'));
+        }
+        $error = '';
+        if ($post) {
+            if (!csrf_check()) {
+                $error = 'Your session expired. Please try again.';
+            } elseif (($_POST['a'] ?? '') === 'cancel') {
+                unset($_SESSION['mfa_pending']);
+                redirect_to(url('login'));
+            } elseif (rate_limited('portal-2fa', 10, 900)) {
+                audit_error('portal.mfa_rate_limited', 'portal');
+                $error = 'Too many attempts. Please wait 15 minutes and try again.';
+            } elseif (mfa_check_code($pending['account'], (string) ($_POST['code'] ?? ''))) {
+                mfa_finish($pending['account'], $pending['next']);
+            } else {
+                audit_error('portal.mfa_failed', 'portal');
+                usleep(300000);
+                $error = 'This code is not correct (or was already used). Please try again.';
+            }
+        }
+        render('portal-verify', ['title' => 'Confirm login', 'error' => $error, 'account' => $pending['account'],
+            'passkeys' => (bool) account_passkeys($pending['account']), 'totp' => account_totp_on($pending['account'])]);
         return;
     }
 
@@ -643,6 +709,8 @@ function login_route(?string $sub): void
         } elseif (verify_account($account, (string) ($_POST['password'] ?? ''))) {
             if (!login_allowed($account)) {
                 $error = login_closed_message();
+            } elseif (mfa_available($account) && mfa_enabled($account)) {
+                mfa_begin($account, portal_after_login());
             } else {
                 portal_login($account);
                 redirect_to(portal_after_login());
@@ -714,6 +782,10 @@ function portal_route(?string $sub): void
     }
     if ($sub === 'gallery') {
         gallery_route($account);
+        return;
+    }
+    if ($sub === 'security') {
+        security_route($account, $post);
         return;
     }
     if ($sub === 'admin') {
@@ -813,6 +885,10 @@ function portal_route(?string $sub): void
         $message = 'Your profile has been saved. It is now shown like this on the team page.';
     }
     $staff = is_staff_account($account);
+    if ($post && ($_POST['a'] ?? '') === 'mfa_later' && csrf_check()) {
+        $_SESSION['portal']['mfa_later'] = true;
+        redirect_to(portal_home());
+    }
     if ($post && ($_POST['a'] ?? '') === 'password') {
         $new = (string) ($_POST['new_password'] ?? '');
         if (!csrf_check()) {
@@ -839,7 +915,7 @@ function portal_host_route(array $parts): void
         array_shift($parts); // old links like conference.omun.eu/portal/paper
         $first = $parts[0] ?? '';
     }
-    if (count($parts) <= 1 && in_array($first, ['', 'paper', 'logout', 'resolution', 'resolutions', 'gallery', 'certificate', 'admin'], true)) {
+    if (count($parts) <= 1 && in_array($first, ['', 'paper', 'logout', 'resolution', 'resolutions', 'gallery', 'certificate', 'admin', 'security'], true)) {
         portal_route($first === '' ? null : $first);
         return;
     }
@@ -955,4 +1031,66 @@ function send_certificate(array $reg): never
     $cert = certificate_vars($reg);
     require __DIR__ . '/../templates/certificate.php';
     exit;
+}
+
+/* ---------- /portal/security: passkeys, authenticator app, recovery codes ---------- */
+
+function security_route(?string $account, bool $post): void
+{
+    if (!$account) {
+        redirect_to(login_url());
+    }
+    if (!mfa_available($account)) {
+        redirect_to(portal_home());
+    }
+    $back = portal_link('security');
+    $json = str_starts_with((string) ($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json');
+    if ($post && $json) {
+        // "Add a passkey" button
+        if (!json_csrf_ok()) {
+            json_reply(['error' => 'Your session expired. Please reload the page.'], 400);
+        }
+        $in = json_request();
+        if (($in['step'] ?? '') === 'options') {
+            json_reply(mfa_passkey_options($account));
+        }
+        $err = mfa_passkey_add($account, (array) ($in['credential'] ?? []) + ['name' => (string) ($in['name'] ?? '')]);
+        json_reply($err ? ['error' => $err] : ['ok' => true, 'next' => $back . '?saved=passkey'], $err ? 400 : 200);
+    }
+    $message = match ($_GET['saved'] ?? '') {
+        'passkey' => 'Your passkey has been added. Next time you can log in with it – just click “Log in with a passkey”.',
+        'totp' => 'Your authenticator app has been added. From now on you will be asked for a code after your password.',
+        default => '',
+    };
+    $error = '';
+    if ($post) {
+        $a = (string) ($_POST['a'] ?? '');
+        if (!csrf_check()) {
+            $error = 'Your session expired. Please try again.';
+        } elseif ($a === 'totp_enable') {
+            if (rate_limited('portal-2fa-setup', 20, 900)) {
+                $error = 'Too many attempts. Please wait 15 minutes and try again.';
+            } elseif (mfa_totp_enable($account, (string) ($_POST['code'] ?? ''))) {
+                redirect_to($back . '?saved=totp');
+            } else {
+                $error = 'This code is not correct. Please check that the time on your phone is correct and enter the current code.';
+            }
+        } elseif ($a === 'totp_disable') {
+            mfa_totp_disable($account);
+            $message = 'The authenticator app has been removed.';
+        } elseif ($a === 'passkey_remove') {
+            $message = mfa_passkey_remove($account, (string) ($_POST['id'] ?? '')) ? 'The passkey has been removed. Please also delete it on your device (in the password settings).' : 'Passkey not found.';
+        } elseif ($a === 'recovery_new' && mfa_enabled($account)) {
+            $_SESSION['mfa_recovery_show'] = mfa_new_recovery_codes($account);
+            audit('portal.mfa_recovery_new', format_code($account), 'portal');
+            redirect_to($back . '#recovery');
+        }
+    }
+    $recovery = $_SESSION['mfa_recovery_show'] ?? null;
+    unset($_SESSION['mfa_recovery_show']);
+    $rec = account_record($account);
+    render('portal-security', ['title' => 'Login & security', 'account' => $account, 'message' => $message, 'error' => $error,
+        'passkeys' => array_values($rec['passkeys'] ?? []), 'totp' => $rec['totp'] ?? null, 'recovery' => $recovery,
+        'recoveryLeft' => count($rec['recovery'] ?? []),
+        'secret' => empty($rec['totp']) ? mfa_totp_setup_secret() : null]);
 }
