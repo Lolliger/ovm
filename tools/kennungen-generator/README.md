@@ -4,6 +4,7 @@ Das Programm erzeugt die persönlichen Kennungen, mit denen sich Teilnehmende au
 
 - **Namen bleiben auf dem eigenen Computer.** Kennung, Name und Datum stehen in `OMUN-Kennungen.csv` auf dem Schreibtisch (mit Excel/Numbers zu öffnen). Mit **Speicherort ändern …** im Programm zieht die Liste in einen anderen Ordner um; das Programm merkt sich den Ort.
 - **An die Website gehen nur die Kennungen** – sofort beim Erzeugen, wenn die Verbindung eingerichtet ist.
+- **Für Delegierte oder fürs Team:** Vor dem Erzeugen wählt man, für wen die Kennungen sind. Das steht in der Liste in der Spalte „Für“ und geht mit an die Website; der Zähler unter *Admin → Zuteilung* zählt nur die Kennungen für Delegierte. Ältere Kennungen markiert man im Admin unter *Kennungen* (Knopf „→ Team“ / „→ Delegierte“) – oder man trägt in der Liste in der Spalte „Für“ `Delegierte` bzw. `Team` ein und klickt „Alle Kennungen der Liste an die Website senden“.
 - Keine Kennung wird doppelt vergeben: vor jedem Erzeugen liest das Programm die Liste neu.
 
 ## Starten
@@ -33,6 +34,6 @@ Ohne Verbindung funktioniert das Programm trotzdem; die Kennungen lädt man dann
 | `app/index.html` | Die Oberfläche (für Mac und Windows dieselbe) |
 | `mac/main.swift`, `mac/List.swift`, `mac/build.sh` | Mac-App: Fenster mit der Oberfläche, Zugriff auf Liste/Einstellungen/Drucken. Bauen: `./mac/build.sh` (braucht `xcode-select --install`) → `dist/` |
 | `windows/OMUN-Kennungen.ps1`, `windows/OMUN Kennungen.cmd` | Windows: kleiner lokaler Helfer (PowerShell, nur 127.0.0.1) + Start-Datei |
-| Website: `lib/codes_api.php` | Gegenstück: `POST /api/codes` mit `Authorization: Bearer <Schlüssel>` |
+| Website: `lib/codes_api.php` | Gegenstück: `POST /api/codes` mit `Authorization: Bearer <Schlüssel>`; Kennungen als Text oder `{code, type}` (`delegate`/`team`) |
 
 Einstellungen (Adresse + Schlüssel): Mac `~/Library/Application Support/OMUN Kennungen/settings.json`, Windows `%APPDATA%\OMUN Kennungen\settings.json`.

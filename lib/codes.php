@@ -7,12 +7,44 @@ declare(strict_types=1);
  * the program in tools/kennungen-generator/, hand them out and keep the list of who got
  * which code outside this website – names and schools are never stored here.
  *
- * data/codes.json: { "K7QFM3XP": { "added": "2026-10-06T…", "reg": "<registration id>" | null } }
+ * data/codes.json: { "K7QFM3XP": { "added": "2026-10-06T…", "reg": "<registration id>" | null, "type": "delegate" | "team" } }
+ * "type" says who the code was made for (set in the generator or in the admin); older codes have none.
  */
 
 const CODES_FILE = DATA_DIR . '/codes.json';
 /** Same alphabet as the generator: no 0/O, 1/I – easy to read and type. */
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Who a code is for: delegates, or the team (chairs, conference managers, organisation). */
+const CODE_TYPES = ['delegate' => 'Delegierte', 'team' => 'Team'];
+
+/** The value if it is "delegate" or "team", else null. */
+function valid_code_type(mixed $t): ?string
+{
+    return is_string($t) && isset(CODE_TYPES[$t]) ? $t : null;
+}
+
+/** "delegate", "team" or null (not marked). */
+function code_type(array $c): ?string
+{
+    return valid_code_type($c['type'] ?? null);
+}
+
+/** Marks codes as for delegates or the team: [code => type]. Unknown codes and types are skipped. Returns how many changed. */
+function set_code_types(array $byCode): int
+{
+    $changed = 0;
+    update_json(CODES_FILE, function (array $codes) use ($byCode, &$changed) {
+        foreach ($byCode as $code => $type) {
+            $code = normalize_code((string) $code);
+            if (isset($codes[$code]) && valid_code_type($type) && ($codes[$code]['type'] ?? null) !== $type) {
+                $codes[$code]['type'] = $type;
+                $changed++;
+            }
+        }
+        return $codes;
+    });
+    return $changed;
+}
 
 /** " k7qf-m3xp" → "K7QFM3XP" (how codes are stored and compared). */
 function normalize_code(string $code): string
@@ -49,10 +81,12 @@ function code_exists(string $code): bool
 /**
  * Adds codes from a pasted list or an uploaded file: one per line; only the
  * first column of a CSV line counts (a name in the second column is ignored).
+ * With $type ("delegate"/"team") all of them are marked, also ones already there.
  * Returns [added, already there, invalid].
  */
-function add_codes(string $text): array
+function add_codes(string $text, ?string $type = null): array
 {
+    $type = valid_code_type($type);
     $found = [];
     $invalid = 0;
     foreach (preg_split('/\R/', str_replace("\xEF\xBB\xBF", '', $text)) as $line) {
@@ -68,11 +102,14 @@ function add_codes(string $text): array
         }
     }
     $added = 0;
-    update_json(CODES_FILE, function (array $codes) use ($found, &$added) {
+    update_json(CODES_FILE, function (array $codes) use ($found, $type, &$added) {
         foreach (array_keys($found) as $code) {
             if (!isset($codes[$code])) {
                 $codes[$code] = ['added' => date('c'), 'reg' => null];
                 $added++;
+            }
+            if ($type) {
+                $codes[$code]['type'] = $type;
             }
         }
         return $codes;

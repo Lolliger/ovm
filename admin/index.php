@@ -527,8 +527,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($file && $file['error'] === UPLOAD_ERR_OK && $file['size'] < 2 * 1024 * 1024) {
                     $text .= "\n" . file_get_contents($file['tmp_name']);
                 }
-                [$added, $known, $invalid] = add_codes($text);
-                audit('codes.add', $added . ' added');
+                $type = (string) ($_POST['type'] ?? '');
+                [$added, $known, $invalid] = add_codes($text, valid_code_type($type));
+                audit('codes.add', $added . ' added' . (valid_code_type($type) ? ' (' . $type . ')' : ''));
                 flash($added . ' Kennung' . ($added === 1 ? '' : 'en') . ' hinzugefügt'
                     . ($known ? ', ' . $known . ' waren schon da' : '')
                     . ($invalid ? ', ' . $invalid . ' Zeile' . ($invalid === 1 ? '' : 'n') . ' übersprungen (keine gültige Kennung – Namen werden nie übernommen)' : '') . '.',
@@ -589,6 +590,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     flash('Postfach gespeichert. Am besten gleich eine Test-Mail schicken.');
                 }
                 redirect(admin_url(['s' => 'settings']) . '#smtp');
+
+            case 'codes_type':
+                $type = (string) ($_POST['type'] ?? '');
+                $n = set_code_types([(string) ($_POST['code'] ?? '') => $type]);
+                if ($n) {
+                    audit('codes.type', format_code((string) $_POST['code']) . ' → ' . $type);
+                }
+                flash($n ? 'Kennung ' . format_code((string) $_POST['code']) . ' ist jetzt für: ' . (CODE_TYPES[$type] ?? '–') . '.' : 'Nichts geändert.');
+                redirect(admin_url(['s' => 'codes']) . '#codes-list');
 
             case 'codes_delete':
                 $n = delete_unused_codes([(string) ($_POST['code'] ?? '')]);
@@ -1126,7 +1136,8 @@ function delegate_counter(array $d, bool $detail = false): void
         <p class="counter-label">Delegierte angemeldet<?= $d['cm'] ? ' <small>(davon ' . $d['cm'] . ' Conference Manager in Doppelrolle)</small>' : '' ?></p>
       </div>
       <div class="bar" role="progressbar" aria-valuenow="<?= $pct ?>" aria-valuemin="0" aria-valuemax="100" aria-label="Angemeldet"><span style="width: <?= $pct ?>%"></span></div>
-      <p class="counter-foot"><?= $d['open'] ? '<strong>' . $d['open'] . '</strong> Kennung' . ($d['open'] === 1 ? '' : 'en') . ' noch nicht eingelöst' : '<strong>Alle Kennungen eingelöst</strong>' ?><?= $detail ? ' · Gesamt = angemeldete Delegierte (auch Conference Manager mit Doppelrolle) + noch nicht eingelöste Kennungen. Abgesagte und Test-Delegierte zählen nicht.' : '' ?></p>
+      <p class="counter-foot"><?= $d['open'] ? '<strong>' . $d['open'] . '</strong> Delegierten-Kennung' . ($d['open'] === 1 ? '' : 'en') . ' noch nicht eingelöst' : '<strong>Alle Delegierten-Kennungen eingelöst</strong>' ?><?= $d['team_open'] ? ' · ' . $d['team_open'] . ' Team-Kennung' . ($d['team_open'] === 1 ? '' : 'en') . ' offen (zählen nicht mit)' : '' ?></p>
+      <?php if ($detail): ?><p class="counter-foot">Gesamt = angemeldete Delegierte (auch Conference Manager in Doppelrolle) + noch nicht eingelöste Kennungen für Delegierte. Abgesagte und Test-Delegierte zählen nicht.<?= $d['unmarked'] ? ' <strong>' . $d['unmarked'] . ' offene Kennung' . ($d['unmarked'] === 1 ? ' ist' : 'en sind') . ' nicht als Delegierte oder Team markiert</strong> und ' . ($d['unmarked'] === 1 ? 'zählt' : 'zählen') . ' als Delegierte – markieren unter <a href="' . e(admin_url(['s' => 'codes'])) . '">Kennungen</a>.' : '' ?></p><?php endif; ?>
       <?php if ($detail && $d['open']): ?><p class="counter-foot">Die Einteilung lässt sich schon jetzt berechnen; final wird sie, wenn alle Kennungen eingelöst sind. Herausgegebene Einteilungen bleiben beim erneuten Berechnen unverändert.</p><?php endif; ?>
     </div>
     <?php
@@ -1161,7 +1172,7 @@ function view_dashboard(array $schema, int $regCount): void
     if ($regCount && $purgeAt && $purgeAt > time() && $purgeAt - time() < 14 * 86400) {
         $todo[] = ['error', 'Die Anmeldungen werden am ' . e(date('d.m.Y', $purgeAt)) . ' automatisch gelöscht.', admin_url(['s' => 'registrations']), 'Als CSV sichern'];
     }
-    if (registration_is_open() && !$d['open']) {
+    if (registration_is_open() && !$d['free']) {
         $todo[] = ['warn', 'Die Anmeldung ist offen, aber es gibt keine freien Kennungen.', admin_url(['s' => 'codes']), 'Kennungen hinzufügen'];
     }
     if ($pending) {
@@ -1208,7 +1219,7 @@ function view_dashboard(array $schema, int $regCount): void
     <h2>Schnellzugriff</h2>
     <div class="quick">
       <a href="<?= e(admin_url(['s' => 'registrations'])) ?>"><strong>Anmeldungen</strong><span><?= $regCount ?> insgesamt</span></a>
-      <a href="<?= e(admin_url(['s' => 'codes'])) ?>"><strong>Kennungen</strong><span><?= $d['open'] ?> frei</span></a>
+      <a href="<?= e(admin_url(['s' => 'codes'])) ?>"><strong>Kennungen</strong><span><?= $d['free'] ?> frei</span></a>
       <a href="<?= e(admin_url(['s' => 'allocation'])) ?>"><strong>Zuteilung</strong><span>Länder &amp; Gremien</span></a>
       <a href="<?= e(admin_url(['s' => 'resolutions'])) ?>"><strong>Resolutionen</strong><span>Prüfen &amp; freigeben</span></a>
       <a href="<?= e(admin_url(['s' => 'photos'])) ?>"><strong>Fotogalerie</strong><span><?= count(gallery_photos('community')) + count(gallery_photos('official')) ?> Fotos</span></a>
@@ -1796,7 +1807,13 @@ function view_codes(): void
         <li><span>Frei</span><strong><?= count($free) ?></strong></li>
         <li><span>Verwendet (angemeldet)</span><strong><?= count($codes) - count($free) ?></strong></li>
       </ul></div>
+      <div><h3>Freie Kennungen sind für</h3><ul>
+        <li><span>Delegierte</span><strong><?= count(array_filter($free, fn ($c) => code_type($c) === 'delegate')) ?></strong></li>
+        <li><span>Team (Chairs, Conference Manager, Orga)</span><strong><?= count(array_filter($free, fn ($c) => code_type($c) === 'team')) ?></strong></li>
+        <li><span>Nicht markiert (zählen als Delegierte)</span><strong><?= count(array_filter($free, fn ($c) => code_type($c) === null)) ?></strong></li>
+      </ul></div>
     </div>
+    <p class="help">Ob eine Kennung für Delegierte oder fürs Team ist, legt ihr im Generator beim Erzeugen fest. Der Zähler unter Zuteilung zählt nur die Kennungen für Delegierte. Nicht markierte Kennungen (z. B. ältere) markiert ihr unten in der Liste oder im Generator mit „Alle Kennungen der Liste an die Website senden“.</p>
     <?php $newKey = $_SESSION['generator_key'] ?? null; unset($_SESSION['generator_key']); ?>
     <div class="edit-form" id="generator">
       <h2>Verbindung zum Kennungen-Generator</h2>
@@ -1830,14 +1847,22 @@ function view_codes(): void
       <div class="field"><label>Datei „kennungen-upload-….txt“ aus dem Generator<input type="file" name="codes_file" accept=".txt,.csv,text/plain,text/csv"></label></div>
       <div class="field"><label>… oder hier einfügen (eine pro Zeile)<textarea name="codes" rows="5" placeholder="K7QF-M3XP&#10;R2WD-9HTA"></textarea></label>
         <p class="help">Nur die Kennung wird übernommen. Steht in einer Zeile noch ein Name dahinter (z. B. aus der CSV mit Namen), wird er ignoriert und nicht gespeichert.</p></div>
+      <div class="field field-short"><label>Diese Kennungen sind für<select name="type">
+        <option value="delegate">Delegierte</option>
+        <option value="team">Team (Chairs, Conference Manager, Orga)</option>
+        <option value="">nicht markieren (zählen als Delegierte)</option>
+      </select></label></div>
       <div class="save-bar"><button class="btn">Hinzufügen</button></div>
     </form>
     <?php if ($codes): ?>
       <input type="search" class="filter" placeholder="Kennung suchen …" data-filter=".code-list li">
-      <ul class="item-list code-list">
-        <?php foreach ($codes as $code => $c): $reg = !empty($c['reg']) ? ($regs[$c['reg']] ?? null) : null; ?>
-          <li><span class="item-title"><code><?= e(format_code((string) $code)) ?></code>
+      <ul class="item-list code-list" id="codes-list">
+        <?php foreach ($codes as $code => $c): $reg = !empty($c['reg']) ? ($regs[$c['reg']] ?? null) : null; $type = code_type($c); ?>
+          <li><span class="item-title"><code><?= e(format_code((string) $code)) ?></code><?= $type ? ' <span class="st' . ($type === 'team' ? ' st-paper' : '') . '">' . e(CODE_TYPES[$type]) . '</span>' : (!$reg ? ' <span class="st st-waitlist">nicht markiert</span>' : '') ?>
             <small><?= $reg ? 'angemeldet als ' . e($reg['role'] ?? '–') . ' · ' . e(date('d.m.Y', strtotime($reg['created']))) : 'frei' ?></small></span>
+            <?php if (!$reg): $other = $type === 'delegate' ? 'team' : 'delegate'; ?>
+              <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="codes_type"><input type="hidden" name="code" value="<?= e((string) $code) ?>"><input type="hidden" name="type" value="<?= $other ?>"><button class="btn-ghost" title="Markierung ändern">→ <?= e(CODE_TYPES[$other]) ?></button></form>
+            <?php endif; ?>
             <?php if ($reg): ?>
               <a class="btn-ghost" href="<?= e(admin_url(['s' => 'registrations', 'open' => $reg['id']])) ?>#reg-<?= e($reg['id']) ?>">Anmeldung</a>
             <?php else: ?>

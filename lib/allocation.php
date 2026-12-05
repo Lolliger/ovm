@@ -150,17 +150,21 @@ function alloc_delegates(?array $regs = null, bool $tests = false): array
  * Delegate places for the counters in the admin:
  *  - registered: delegates who take part in the allocation (incl. conference
  *    managers who are also delegates; not cancelled, no test delegates),
- *  - open: codes not redeemed yet – counted as delegates, since nearly all
- *    codes still out go to delegates,
- *  - total: registered + open, cm: conference managers among the registered.
+ *  - open: codes for delegates not redeemed yet (codes not marked as team
+ *    or delegate in the generator count as delegates; unmarked: how many),
+ *  - total: registered + open, cm: conference managers among the registered,
+ *  - team_open: free team codes, free: all free codes.
  */
 function delegate_code_stats(?array $regs = null): array
 {
     $regs ??= read_json(REGISTRATIONS_FILE);
     $delegates = alloc_delegates($regs);
-    $open = count(array_filter(codes(), fn ($c) => empty($c['reg'])));
+    $free = array_filter(codes(), fn ($c) => empty($c['reg']));
+    $teamOpen = count(array_filter($free, fn ($c) => code_type($c) === 'team'));
+    $open = count($free) - $teamOpen;
     $registered = count($delegates);
-    return ['total' => $registered + $open, 'registered' => $registered, 'open' => $open,
+    return ['total' => $registered + $open, 'registered' => $registered, 'open' => $open, 'free' => count($free), 'team_open' => $teamOpen,
+        'unmarked' => count(array_filter($free, fn ($c) => code_type($c) === null)),
         'cm' => count(array_filter($delegates, 'is_cm_delegate'))];
 }
 

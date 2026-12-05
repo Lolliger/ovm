@@ -6,8 +6,10 @@ declare(strict_types=1);
  * generator are added to data/codes.json right away, so nobody has to upload
  * a file in the admin.
  *
- *   POST /api/codes        {"codes": ["K7QF-M3XP", …]}  → {"added": n, "known": n, "invalid": n, "total": n, "free": n}
- *   GET  /api/codes        → {"ok": true, "total": n, "free": n}   (to test the key)
+ *   POST /api/codes        {"codes": ["K7QF-M3XP", …], "type": "delegate"|"team"}
+ *                          or {"codes": [{"code": "K7QF-M3XP", "type": "team"}, …]}   (type optional; it also re-marks known codes)
+ *                          → {"added": n, "known": n, "invalid": n, "marked": n, "total": n, "free": n, "free_delegate": n, "free_team": n}
+ *   GET  /api/codes        → {"ok": true, "total": n, "free": n, …}   (to test the key)
  *   Header: Authorization: Bearer <key>
  *
  * The key is created in the admin under Kennungen and only its hash is stored
@@ -64,8 +66,10 @@ function codes_api_handle(): never
         $send(401, ['error' => 'Der Schlüssel stimmt nicht. Bitte im Admin unter Kennungen einen neuen erzeugen und im Generator eintragen.']);
     }
     $counts = function (): array {
-        $codes = codes();
-        return ['total' => count($codes), 'free' => count(array_filter($codes, fn ($c) => empty($c['reg'])))];
+        $free = array_filter(codes(), fn ($c) => empty($c['reg']));
+        return ['total' => count(codes()), 'free' => count($free),
+            'free_delegate' => count(array_filter($free, fn ($c) => code_type($c) === 'delegate')),
+            'free_team' => count(array_filter($free, fn ($c) => code_type($c) === 'team'))];
     };
     if ($method === 'GET') {
         $send(200, ['ok' => true, 'site' => (string) c('site.name')] + $counts());
@@ -75,7 +79,19 @@ function codes_api_handle(): never
     }
     $in = json_decode((string) file_get_contents('php://input'), true);
     $list = is_array($in['codes'] ?? null) ? array_slice($in['codes'], 0, 5000) : [];
-    [$added, $known, $invalid] = add_codes(implode("\n", array_map(fn ($c) => is_string($c) ? $c : '', $list)));
-    audit('codes.add', $added . ' via generator', 'generator');
-    $send(200, ['added' => $added, 'known' => $known, 'invalid' => $invalid] + $counts());
+    $default = is_string($in['type'] ?? null) ? $in['type'] : null;
+    $plain = [];
+    $types = [];
+    foreach ($list as $c) {
+        $code = is_array($c) ? (string) ($c['code'] ?? '') : (is_string($c) ? $c : '');
+        $type = is_array($c) && is_string($c['type'] ?? null) ? $c['type'] : $default;
+        $plain[] = $code;
+        if (valid_code_type($type)) {
+            $types[normalize_code($code)] = $type;
+        }
+    }
+    [$added, $known, $invalid] = add_codes(implode("\n", $plain));
+    $marked = $types ? set_code_types($types) : 0;
+    audit('codes.add', $added . ' via generator' . ($marked ? ', ' . $marked . ' marked' : ''), 'generator');
+    $send(200, ['added' => $added, 'known' => $known, 'invalid' => $invalid, 'marked' => $marked] + $counts());
 }

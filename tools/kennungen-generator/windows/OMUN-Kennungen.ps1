@@ -61,6 +61,11 @@ function Read-Csv([string]$text) {
     return ,$rows
 }
 
+# Column "Fuer" (written with u-umlaut) in the list (Delegierte | Team) <-> delegate | team for the page and the website.
+function Get-TypeFromLabel([string]$s) {
+    switch ($s.Trim().ToLower()) { 'delegierte' { return 'delegate' } 'delegate' { return 'delegate' } 'team' { return 'team' } default { return '' } }
+}
+
 function Get-List {
     $out = New-Object System.Collections.ArrayList
     if (Test-Path -LiteralPath $listFile) {
@@ -70,7 +75,9 @@ function Get-List {
                 $name = ''; $date = ''
                 if ($cells.Count -gt 1) { $name = ([string]$cells[1]).Trim() }
                 if ($cells.Count -gt 2) { $date = ([string]$cells[2]).Trim() }
-                [void]$out.Add(@{ code = $code; name = $name; date = $date })
+                $type = ''
+                if ($cells.Count -gt 3) { $type = Get-TypeFromLabel ([string]$cells[3]) }
+                [void]$out.Add(@{ code = $code; name = $name; date = $date; type = $type })
             }
         }
     }
@@ -82,7 +89,7 @@ function Add-ToList($rows) {
     foreach ($r in (Get-List)) { $have[$r.code] = $true }
     $sb = New-Object System.Text.StringBuilder
     if (-not (Test-Path -LiteralPath $listFile) -or (Get-Item -LiteralPath $listFile).Length -eq 0) {
-        [void]$sb.Append([char]0xFEFF).Append("Kennung;Name;Erzeugt am`r`n")   # BOM, so Excel shows umlauts correctly
+        [void]$sb.Append([char]0xFEFF).Append("Kennung;Name;Erzeugt am;F" + [char]0x00FC + "r`r`n")   # BOM, so Excel shows umlauts correctly
     }
     $stamp = (Get-Date).ToString('dd.MM.yyyy HH:mm')
     $added = 0
@@ -94,7 +101,9 @@ function Add-ToList($rows) {
         if ($name.Length -gt 300) { $name = $name.Substring(0, 300) }
         if ($name -match '^[=+\-@]') { $name = "'" + $name }   # no formulas in Excel
         if ($name -match '[";\n]') { $name = '"' + $name.Replace('"', '""') + '"' }
-        [void]$sb.Append($code.Substring(0, 4)).Append('-').Append($code.Substring(4)).Append(';').Append($name).Append(';').Append($stamp).Append("`r`n")
+        $type = ''
+        if ([string]$r.type -eq 'delegate') { $type = 'Delegierte' } elseif ([string]$r.type -eq 'team') { $type = 'Team' }
+        [void]$sb.Append($code.Substring(0, 4)).Append('-').Append($code.Substring(4)).Append(';').Append($name).Append(';').Append($stamp).Append(';').Append($type).Append("`r`n")
         $added++
     }
     [System.IO.File]::AppendAllText($listFile, $sb.ToString(), $utf8)

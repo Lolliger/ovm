@@ -63,6 +63,18 @@ func moveList(to dir: URL) throws -> String {
 }
 
 // MARK: - The list (CSV with ";", like Excel in German writes it)
+// Columns: Kennung;Name;Erzeugt am;Für   ("Für" = Delegierte | Team; older rows have none)
+
+/// "Delegierte"/"Team" in the list ↔ "delegate"/"team" for the page and the website.
+let typeLabels = ["delegate": "Delegierte", "team": "Team"]
+
+func typeFromLabel(_ s: String) -> String {
+    switch s.trimmingCharacters(in: .whitespaces).lowercased() {
+    case "delegierte", "delegierter", "delegate", "delegates": return "delegate"
+    case "team": return "team"
+    default: return ""
+    }
+}
 
 func normalizeCode(_ s: String) -> String {
     String(s.uppercased().unicodeScalars.filter { ("A"..."Z").contains($0) || ("0"..."9").contains($0) })
@@ -103,7 +115,8 @@ func readList() -> [[String: String]] {
         guard codeOK(code) else { return nil }
         return ["code": code,
                 "name": (cells.count > 1 ? cells[1] : "").trimmingCharacters(in: .whitespaces),
-                "date": (cells.count > 2 ? cells[2] : "").trimmingCharacters(in: .whitespaces)]
+                "date": (cells.count > 2 ? cells[2] : "").trimmingCharacters(in: .whitespaces),
+                "type": typeFromLabel(cells.count > 3 ? cells[3] : "")]
     }
 }
 
@@ -113,7 +126,7 @@ func addToList(_ rows: [[String: Any]]) throws -> Int {
     let stamp: String = { let f = DateFormatter(); f.dateFormat = "dd.MM.yyyy HH:mm"; return f.string(from: Date()) }()
     var out = ""
     if !FileManager.default.fileExists(atPath: listURL.path) || ((try? Data(contentsOf: listURL))?.isEmpty ?? true) {
-        out += "\u{FEFF}Kennung;Name;Erzeugt am\r\n" // BOM, so Excel shows umlauts correctly
+        out += "\u{FEFF}Kennung;Name;Erzeugt am;Für\r\n" // BOM, so Excel shows umlauts correctly
     }
     var added = 0
     for row in rows {
@@ -122,7 +135,8 @@ func addToList(_ rows: [[String: Any]]) throws -> Int {
         have.insert(code)
         var name = String((row["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
         if let first = name.first, "=+-@".contains(first) { name = "'" + name } // no formulas in Excel
-        out += "\(code.prefix(4))-\(code.suffix(4));\(csvCell(name));\(stamp)\r\n"
+        let type = typeLabels[row["type"] as? String ?? ""] ?? ""
+        out += "\(code.prefix(4))-\(code.suffix(4));\(csvCell(name));\(stamp);\(type)\r\n"
         added += 1
     }
     guard let data = out.data(using: .utf8) else { return 0 }
