@@ -10,6 +10,14 @@
     if (b && !confirm(b.getAttribute('data-confirm'))) e.preventDefault();
   });
 
+  // Tables shown as cards on phones: every cell gets the name of its column.
+  document.querySelectorAll('.alloc-table').forEach(function (table) {
+    var heads = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+    table.querySelectorAll('tbody tr').forEach(function (tr) {
+      Array.prototype.forEach.call(tr.children, function (td, i) { if (heads[i] && !td.hasAttribute('data-label')) td.setAttribute('data-label', heads[i]); });
+    });
+  });
+
   // Zuteilung: the country choices follow the committee chosen in the same row.
   var allocData = document.getElementById('alloc-countries');
   if (allocData) {

@@ -147,6 +147,24 @@ function alloc_delegates(?array $regs = null, bool $tests = false): array
 }
 
 /**
+ * Delegate places for the counters in the admin:
+ *  - registered: delegates who take part in the allocation (incl. conference
+ *    managers who are also delegates; not cancelled, no test delegates),
+ *  - open: codes not redeemed yet – counted as delegates, since nearly all
+ *    codes still out go to delegates,
+ *  - total: registered + open, cm: conference managers among the registered.
+ */
+function delegate_code_stats(?array $regs = null): array
+{
+    $regs ??= read_json(REGISTRATIONS_FILE);
+    $delegates = alloc_delegates($regs);
+    $open = count(array_filter(codes(), fn ($c) => empty($c['reg'])));
+    $registered = count($delegates);
+    return ['total' => $registered + $open, 'registered' => $registered, 'open' => $open,
+        'cm' => count(array_filter($delegates, 'is_cm_delegate'))];
+}
+
+/**
  * Number typed in for "MUN conferences attended": 0–99, or null if it is not a number.
  * Older registrations chose a range instead; those are read as its lower end.
  */

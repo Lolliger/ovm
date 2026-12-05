@@ -1037,23 +1037,28 @@ function admin_page(string $s, array $schema): void
   <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="logout"><button class="topbar-link" type="submit">Abmelden</button></form>
 </header>
 <div class="layout">
-  <nav class="sidebar">
-    <a href="<?= e(admin_url()) ?>"<?= $s === '' ? ' class="active"' : '' ?>>Übersicht</a>
-    <a href="<?= e(admin_url(['s' => 'registrations'])) ?>"<?= $s === 'registrations' ? ' class="active"' : '' ?>>Anmeldungen <span class="count"><?= $regCount ?></span></a>
-    <a href="<?= e(admin_url(['s' => 'codes'])) ?>"<?= $s === 'codes' ? ' class="active"' : '' ?>>Kennungen <span class="count"><?= count(array_filter(codes(), fn ($c) => empty($c['reg']))) ?> frei</span></a>
-    <a href="<?= e(admin_url(['s' => 'stats'])) ?>"<?= $s === 'stats' ? ' class="active"' : '' ?>>Besucher</a>
-    <a href="<?= e(admin_url(['s' => 'allocation'])) ?>"<?= $s === 'allocation' ? ' class="active"' : '' ?>>Zuteilung</a>
-    <a href="<?= e(admin_url(['s' => 'resolutions'])) ?>"<?= $s === 'resolutions' ? ' class="active"' : '' ?>>Resolutionen</a>
-    <a href="<?= e(admin_url(['s' => 'photos'])) ?>"<?= $s === 'photos' ? ' class="active"' : '' ?>>Fotogalerie <span class="count"><?= count(gallery_photos('community')) + count(gallery_photos('official')) ?></span></a>
-    <p class="nav-label">Inhalte</p>
+  <nav class="sidebar" aria-label="Admin-Menü">
+    <?php $navLink = function (string $key, string $label, string $badge = '') use ($s): string {
+        return '<a href="' . e(admin_url($key === '' ? [] : ['s' => $key])) . '"' . ($s === $key ? ' class="active" aria-current="page"' : '') . '><span>' . $label . '</span>' . ($badge !== '' ? ' <span class="count' . ($badge === '!' ? ' warn' : '') . '">' . $badge . '</span>' : '') . '</a>';
+    }; $dc = delegate_code_stats(); ?>
+    <?= $navLink('', 'Übersicht') ?>
+    <p class="nav-label">Konferenz</p>
+    <?= $navLink('registrations', 'Anmeldungen', (string) $regCount) ?>
+    <?= $navLink('codes', 'Kennungen', count(array_filter(codes(), fn ($c) => empty($c['reg']))) . ' frei') ?>
+    <?= $navLink('allocation', 'Zuteilung', $dc['registered'] . '/' . $dc['total']) ?>
+    <?= $navLink('resolutions', 'Resolutionen') ?>
+    <?= $navLink('photos', 'Fotogalerie', (string) (count(gallery_photos('community')) + count(gallery_photos('official')))) ?>
+    <?= $navLink('stats', 'Besucher') ?>
+    <p class="nav-label">Website-Inhalte</p>
     <?php foreach ($schema as $key => $def): ?>
-      <a href="<?= e(admin_url(['s' => $key])) ?>"<?= $s === $key ? ' class="active"' : '' ?>><?= e($def['label']) ?></a>
+      <?= $navLink($key, e($def['label'])) ?>
     <?php endforeach; ?>
+    <?= $navLink('media', 'Dateien &amp; Bilder') ?>
     <p class="nav-label">Verwaltung</p>
-    <a href="<?= e(admin_url(['s' => 'media'])) ?>"<?= $s === 'media' ? ' class="active"' : '' ?>>Dateien &amp; Bilder</a>
-    <a href="<?= e(admin_url(['s' => 'update'])) ?>"<?= $s === 'update' ? ' class="active"' : '' ?>>Update <span class="count"><?= e(current_version()) ?></span></a>
-    <a href="<?= e(admin_url(['s' => 'history'])) ?>"<?= $s === 'history' ? ' class="active"' : '' ?>>Versionen</a>
-    <a href="<?= e(admin_url(['s' => 'settings'])) ?>"<?= $s === 'settings' ? ' class="active"' : '' ?>>Sicherheit &amp; Backup<?= totp_enabled() ? '' : ' <span class="count warn">!</span>' ?></a>
+    <?= $navLink('update', 'Update', e(current_version())) ?>
+    <?= $navLink('history', 'Versionen') ?>
+    <?= $navLink('settings', 'Sicherheit &amp; Backup', totp_enabled() ? '' : '!') ?>
+    <a class="nav-mobile-only" href="<?= e(url()) ?>" target="_blank"><span>Website ansehen ↗</span></a>
   </nav>
   <main class="main">
     <?php foreach (take_flash() as [$type, $msg]): ?>
@@ -1107,47 +1112,116 @@ function public_link(string $s): string
     return isset($map[$s]) ? url($map[$s]) : '';
 }
 
+/**
+ * "Delegierte: 8 von 15 angemeldet" with a progress bar (overview and Zuteilung).
+ * Codes not redeemed yet count as delegates (see delegate_code_stats()).
+ */
+function delegate_counter(array $d, bool $detail = false): void
+{
+    $pct = $d['total'] ? (int) round($d['registered'] / $d['total'] * 100) : 0;
+    ?>
+    <div class="counter">
+      <div class="counter-head">
+        <p class="counter-num"><strong><?= $d['registered'] ?></strong> <span>von <?= $d['total'] ?></span></p>
+        <p class="counter-label">Delegierte angemeldet<?= $d['cm'] ? ' <small>(davon ' . $d['cm'] . ' Conference Manager in Doppelrolle)</small>' : '' ?></p>
+      </div>
+      <div class="bar" role="progressbar" aria-valuenow="<?= $pct ?>" aria-valuemin="0" aria-valuemax="100" aria-label="Angemeldet"><span style="width: <?= $pct ?>%"></span></div>
+      <p class="counter-foot"><?= $d['open'] ? '<strong>' . $d['open'] . '</strong> Kennung' . ($d['open'] === 1 ? '' : 'en') . ' noch nicht eingelöst' : '<strong>Alle Kennungen eingelöst</strong>' ?><?= $detail ? ' · Gesamt = angemeldete Delegierte (auch Conference Manager mit Doppelrolle) + noch nicht eingelöste Kennungen. Abgesagte und Test-Delegierte zählen nicht.' : '' ?></p>
+      <?php if ($detail && $d['open']): ?><p class="counter-foot">Die Einteilung lässt sich schon jetzt berechnen; final wird sie, wenn alle Kennungen eingelöst sind. Herausgegebene Einteilungen bleiben beim erneuten Berechnen unverändert.</p><?php endif; ?>
+    </div>
+    <?php
+}
+
 function view_dashboard(array $schema, int $regCount): void
 {
-    ?>
-    <h1>Übersicht</h1>
-    <?php if (!totp_enabled()): ?>
-      <p class="flash flash-error">Zwei-Faktor-Login ist noch nicht aktiv. <a href="<?= e(admin_url(['s' => 'settings'])) ?>">Jetzt einrichten →</a></p>
-    <?php endif; ?>
-    <?php
+    $all = read_json(REGISTRATIONS_FILE);
+    $active = array_filter($all, fn ($r) => empty($r['test']) && ($r['status'] ?? '') !== 'cancelled');
+    $delegates = alloc_delegates($all);
+    $d = delegate_code_stats($all);
+    $team = array_filter($active, fn ($r) => !is_delegate_reg($r));
+    $pending = array_filter($active, fn ($r) => !empty($r['role_pending']));
+    $noWishes = array_filter($delegates, fn ($r) => is_cm_delegate($r) && empty($r['wishes_at']));
+    $placed = count(array_filter($delegates, 'alloc_complete'));
+    $sent = count(array_filter($delegates, 'alloc_is_sent'));
+    $toSend = count(array_filter($delegates, fn ($r) => alloc_complete($r) && !alloc_is_sent($r)));
+    $papers = count(array_filter($delegates, fn ($r) => !empty($r['paper'])));
+    $start = strtotime((string) c('conference.date_start'));
+    $days = $start ? (int) ceil(($start - strtotime('today')) / 86400) : null;
+    $week = stats_summary(7);
+
+    // Things to do, most important first: [css class, text (HTML), link, link text]
+    $todo = [];
+    if (!totp_enabled()) {
+        $todo[] = ['error', 'Zwei-Faktor-Login ist noch nicht aktiv.', admin_url(['s' => 'settings']), 'Einrichten'];
+    }
+    if ($legacy = count(legacy_registrations())) {
+        $todo[] = ['error', $legacy . ' Anmeldung' . ($legacy === 1 ? '' : 'en') . ' enthalten noch Namen oder Schulen.', admin_url(['s' => 'registrations']), 'Umstellen'];
+    }
+    $purgeAt = registrations_purge_at();
+    if ($regCount && $purgeAt && $purgeAt > time() && $purgeAt - time() < 14 * 86400) {
+        $todo[] = ['error', 'Die Anmeldungen werden am ' . e(date('d.m.Y', $purgeAt)) . ' automatisch gelöscht.', admin_url(['s' => 'registrations']), 'Als CSV sichern'];
+    }
+    if (registration_is_open() && !$d['open']) {
+        $todo[] = ['warn', 'Die Anmeldung ist offen, aber es gibt keine freien Kennungen.', admin_url(['s' => 'codes']), 'Kennungen hinzufügen'];
+    }
+    if ($pending) {
+        $todo[] = ['warn', count($pending) . ' Chair/Conference-Manager-Anmeldung' . (count($pending) === 1 ? ' wartet' : 'en warten') . ' auf Bestätigung.', admin_url(['s' => 'registrations']), 'Bestätigen'];
+    }
+    if ($noWishes) {
+        $todo[] = ['warn', count($noWishes) . ' Conference Manager in Doppelrolle ' . (count($noWishes) === 1 ? 'hat' : 'haben') . ' noch keine Wünsche abgegeben.', admin_url(['s' => 'allocation']), 'Zuteilung'];
+    }
+    if ($sent && $toSend) {
+        $todo[] = ['warn', $toSend . ' Einteilung' . ($toSend === 1 ? ' ist' : 'en sind') . ' neu oder geändert und noch nicht mitgeteilt.', admin_url(['s' => 'allocation']) . '#release', 'Herausgeben'];
+    }
     $off = array_keys(array_filter(['Delegierte' => 'login_delegates', 'Chairs' => 'login_chairs', 'Conference Manager' => 'login_managers',
         'Admins' => 'login_admins', '„Ohne Rechte“' => 'login_staff', 'Laptop-Konto' => 'login_laptop'], fn ($k) => !c('portal.' . $k, true)));
+    if ($off) {
+        $todo[] = ['info', 'Login gerade aus für: ' . e(implode(', ', $off)) . '.', admin_url(['s' => 'portal']), 'Ändern'];
+    }
     ?>
-    <?php if ($off): ?>
-      <p class="flash flash-warn">Login gerade <strong>aus</strong> für: <?= e(implode(', ', $off)) ?>. <a href="<?= e(admin_url(['s' => 'portal'])) ?>">Ändern →</a></p>
+    <div class="page-title">
+      <h1>Übersicht</h1>
+      <?php if ($days !== null): ?><p class="muted"><?= $days > 1 ? 'Noch <strong>' . $days . ' Tage</strong> bis zur Konferenz' : ($days === 1 ? 'Morgen beginnt die Konferenz' : ($days === 0 ? 'Heute beginnt die Konferenz' : 'Konferenz am ' . e(format_date(c('conference.date_start'), 'd.m.Y')))) ?></p><?php endif; ?>
+    </div>
+
+    <?php if ($todo): ?>
+      <section class="todo" aria-label="Zu erledigen">
+        <h2>Zu erledigen</h2>
+        <ul>
+          <?php foreach ($todo as [$cls, $text, $link, $label]): ?>
+            <li class="todo-<?= $cls ?>"><span><?= $text ?></span><a class="btn-ghost" href="<?= e($link) ?>"><?= e($label) ?> →</a></li>
+          <?php endforeach; ?>
+        </ul>
+      </section>
     <?php endif; ?>
-    <?php if ($legacy = count(legacy_registrations())): ?>
-      <p class="flash flash-error"><?= $legacy ?> Anmeldung<?= $legacy === 1 ? '' : 'en' ?> enthalten noch Namen oder Schulen. <a href="<?= e(admin_url(['s' => 'registrations'])) ?>">Jetzt umstellen →</a></p>
-    <?php endif; ?>
-    <?php if (registration_is_open() && !array_filter(codes(), fn ($c) => empty($c['reg']))): ?>
-      <p class="flash flash-warn">Die Anmeldung ist offen, aber es gibt keine freien Kennungen – niemand kann sich anmelden. <a href="<?= e(admin_url(['s' => 'codes'])) ?>">Kennungen hinzufügen →</a></p>
-    <?php endif; ?>
-    <?php $purgeAt = registrations_purge_at(); ?>
-    <?php if ($regCount && $purgeAt && $purgeAt > time() && $purgeAt - time() < 14 * 86400): ?>
-      <p class="flash flash-error">Die Anmeldungen werden am <?= e(date('d.m.Y', $purgeAt)) ?> automatisch gelöscht. Bei Bedarf vorher <a href="<?= e(admin_url(['s' => 'registrations'])) ?>">als CSV sichern</a>.</p>
-    <?php endif; ?>
+
+    <h2>Konferenz</h2>
+    <a class="counter-link" href="<?= e(admin_url(['s' => 'allocation'])) ?>"><?php delegate_counter($d); ?></a>
     <div class="tiles">
-      <a class="tile" href="<?= e(admin_url(['s' => 'registrations'])) ?>"><strong><?= $regCount ?></strong><span>Anmeldungen</span></a>
-      <?php $week = stats_summary(7); ?>
-      <a class="tile" href="<?= e(admin_url(['s' => 'stats'])) ?>"><strong><?= number_format($week['visitors'], 0, ',', '.') ?></strong><span>Besucher (7 Tage)</span></a>
+      <a class="tile" href="<?= e(admin_url(['s' => 'allocation'])) ?>#team"><strong><?= count($team) ?></strong><span>Team (Chairs, CMs …)</span></a>
+      <a class="tile" href="<?= e(admin_url(['s' => 'allocation'])) ?>"><strong><?= $sent ?><small> / <?= count($delegates) ?></small></strong><span><?= $sent ? 'Einteilung herausgegeben' : ($placed ? $placed . ' eingeteilt, noch nicht herausgegeben' : 'Noch nicht eingeteilt') ?></span></a>
+      <a class="tile" href="<?= e(admin_url(['s' => 'registrations'])) ?>"><strong><?= $papers ?></strong><span>Position Papers</span></a>
       <a class="tile" href="<?= e(admin_url(['s' => 'registration'])) ?>"><strong><?= !registration_is_open() ? 'zu' : (count(registration_open_role_defs()) < count(registration_role_defs()) ? 'teilweise' : 'offen') ?></strong><span>Anmeldung</span></a>
-      <a class="tile" href="<?= e(admin_url(['s' => 'conference'])) ?>"><strong><?= e(format_date(c('conference.date_start'), 'd.m.Y')) ?: '–' ?></strong><span>Konferenzbeginn</span></a>
-      <a class="tile" href="<?= e(admin_url(['s' => 'media'])) ?>"><strong><?= count(media_files()) ?></strong><span>Dateien</span></a>
+      <a class="tile" href="<?= e(admin_url(['s' => 'stats'])) ?>"><strong><?= number_format($week['visitors'], 0, ',', '.') ?></strong><span>Besucher (7 Tage)</span></a>
     </div>
-    <h2>Inhalte bearbeiten</h2>
-    <div class="section-links">
+
+    <h2>Schnellzugriff</h2>
+    <div class="quick">
+      <a href="<?= e(admin_url(['s' => 'registrations'])) ?>"><strong>Anmeldungen</strong><span><?= $regCount ?> insgesamt</span></a>
+      <a href="<?= e(admin_url(['s' => 'codes'])) ?>"><strong>Kennungen</strong><span><?= $d['open'] ?> frei</span></a>
+      <a href="<?= e(admin_url(['s' => 'allocation'])) ?>"><strong>Zuteilung</strong><span>Länder &amp; Gremien</span></a>
+      <a href="<?= e(admin_url(['s' => 'resolutions'])) ?>"><strong>Resolutionen</strong><span>Prüfen &amp; freigeben</span></a>
+      <a href="<?= e(admin_url(['s' => 'photos'])) ?>"><strong>Fotogalerie</strong><span><?= count(gallery_photos('community')) + count(gallery_photos('official')) ?> Fotos</span></a>
+      <a href="<?= e(admin_url(['s' => 'news', 'i' => 'new'])) ?>"><strong>+ News</strong><span>Neuen Beitrag schreiben</span></a>
+    </div>
+
+    <h2>Website-Inhalte</h2>
+    <ul class="content-links">
       <?php foreach ($schema as $key => $def): ?>
-        <a href="<?= e(admin_url(['s' => $key])) ?>">
-          <strong><?= e($def['label']) ?></strong>
-          <span><?= $def['type'] === 'list' ? count(c($key, [])) . ' Einträge' : 'Texte & Einstellungen' ?></span>
-        </a>
+        <li><a href="<?= e(admin_url(['s' => $key])) ?>"><?= e($def['label']) ?><span><?= $def['type'] === 'list' ? count(c($key, [])) : '' ?></span></a></li>
       <?php endforeach; ?>
-    </div>
+      <li><a href="<?= e(admin_url(['s' => 'media'])) ?>">Dateien &amp; Bilder<span><?= count(media_files()) ?></span></a></li>
+    </ul>
     <?php
 }
 
@@ -1453,16 +1527,12 @@ function view_allocation(): void
     };
     ?>
     <div class="page-title"><h1>Zuteilung</h1></div>
+    <?php delegate_counter(delegate_code_stats($all), true); ?>
 
     <h2>Delegierte: Auswertung und Einteilung</h2>
     <?php if (!$delegates && !$tests): ?>
       <p class="empty">Noch keine Anmeldungen von Delegierten.</p>
     <?php else: ?>
-    <?php if ($freeCodes): ?>
-      <p class="flash flash-warn"><strong>Vorläufig:</strong> <?= $freeCodes ?> Kennung<?= $freeCodes === 1 ? ' ist' : 'en sind' ?> noch nicht eingelöst. Ihr könnt die Einteilung schon berechnen und ansehen – final wird sie, wenn alle Kennungen eingelöst sind. Für Nachzügler später einfach neue Kennungen ausgeben und noch einmal berechnen: bereits herausgegebene Einteilungen bleiben dabei unverändert.</p>
-    <?php else: ?>
-      <p class="flash flash-ok"><strong>Alle Kennungen sind eingelöst</strong> – die Einteilung kann final berechnet und herausgegeben werden.</p>
-    <?php endif; ?>
     <?php if ($noCountries): ?>
       <p class="flash flash-error">Ohne Länderliste (dort kann niemand eingeteilt werden): <?= e(implode(', ', array_column($noCountries, 'name'))) ?>. <a href="<?= e(admin_url(['s' => 'committees'])) ?>">Länder unter Gremien eintragen →</a></p>
     <?php endif; ?>
