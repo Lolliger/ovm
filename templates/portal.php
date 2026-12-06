@@ -13,13 +13,12 @@ $statuses = registration_statuses();
     <?php if ($message): ?><div class="notice notice-ok" role="status"><?= e($message) ?></div><?php endif; ?>
     <?php if ($error): ?><div class="notice notice-error" role="alert"><?= e($error) ?></div><?php endif; ?>
     <?php $mfaOn = mfa_available($account) && mfa_enabled($account); ?>
-    <?php if (mfa_available($account) && !$mfaOn && empty($_SESSION['portal']['mfa_later'])): ?>
+    <?php if (mfa_available($account) && !$mfaOn): ?>
       <div class="portal-card mfa-hint" role="region" aria-label="Account security">
-        <div><h2>Secure your account</h2>
-          <p>We recommend adding a <strong>passkey</strong> (log in with your fingerprint, face or device PIN) or an <strong>authenticator app</strong>. Then nobody can get into your account with just your password. It takes less than a minute.</p></div>
+        <div><h2>Secure your account – required</h2>
+          <p>From your next login, a <strong>passkey</strong> (fingerprint, face or device PIN) or an <strong>authenticator app</strong> is required for every account. Set it up now – it takes less than a minute.</p></div>
         <div class="mfa-hint-actions">
           <a class="btn" href="<?= e(portal_link('security')) ?>">Set up now</a>
-          <form method="post" action="<?= e(portal_link()) ?>"><?= csrf_field() ?><input type="hidden" name="a" value="mfa_later"><button class="btn-link" type="submit">Later</button></form>
         </div>
       </div>
     <?php endif; ?>

@@ -1,7 +1,7 @@
 <?php
 $kicker = e(c('conference.edition')) . ' · ' . e(portal_label($account, true));
 $heading = 'Login & security';
-$lead = 'Protect your account with a passkey or an authenticator app. Then nobody can log in with just your password.';
+$lead = 'Every account needs a passkey or an authenticator app. Then nobody can log in with just your password.';
 require __DIR__ . '/_pagehead.php';
 $fmt = fn (?string $d) => $d ? date('j M Y', strtotime($d)) : '–';
 $protected = $passkeys || $totp;
@@ -9,7 +9,11 @@ $protected = $passkeys || $totp;
 <section class="section">
   <div class="container narrow portal security">
     <div class="portal-top">
-      <p><a href="<?= e(portal_home()) ?>">← Back to the <?= e(portal_label($account)) ?></a></p>
+      <?php if ($setup): ?>
+        <form method="post" action="<?= e(portal_link('logout')) ?>"><?= csrf_field() ?><button class="btn-link" type="submit">Log out</button></form>
+      <?php else: ?>
+        <p><a href="<?= e(portal_home()) ?>">← Back to the <?= e(portal_label($account)) ?></a></p>
+      <?php endif; ?>
       <p class="muted">Personal code <strong><?= e(format_code($account)) ?></strong></p>
     </div>
     <?php if ($message): ?><div class="notice notice-ok" role="status"><?= e($message) ?></div><?php endif; ?>
@@ -20,11 +24,18 @@ $protected = $passkeys || $totp;
         <h2>Your recovery codes</h2>
         <p><strong>Save these codes now</strong> (e.g. take a screenshot, print them or write them down). Each code works once – if you lose your phone or passkey, you can log in with one of them. They are only shown this one time.</p>
         <ul class="recovery-codes"><?php foreach ($recovery as $rc): ?><li><code><?= e($rc) ?></code></li><?php endforeach; ?></ul>
-        <button class="btn-ghost" type="button" data-copy="<?= e(implode("\n", $recovery)) ?>">Copy codes</button>
+        <div class="recovery-actions">
+          <button class="btn-ghost" type="button" data-copy="<?= e(implode("\n", $recovery)) ?>">Copy codes</button>
+          <a class="btn" href="<?= e(portal_home()) ?>">I have saved them – continue</a>
+        </div>
       </div>
     <?php endif; ?>
 
-    <p class="sec-state <?= $protected ? 'on' : 'off' ?>"><?= $protected ? '✓ Your account is protected with a second step.' : 'Your account is only protected by your password. We recommend adding a passkey (easiest) or an authenticator app.' ?></p>
+    <?php if ($setup): ?>
+      <div class="sec-state off"><strong>One more step before you continue:</strong> to protect the delegate area, every account now needs a passkey (easiest) or an authenticator app. Please add one below – it takes less than a minute.</div>
+    <?php else: ?>
+      <p class="sec-state <?= $protected ? 'on' : 'off' ?>"><?= $protected ? '✓ Your account is protected with a second step.' : 'Your account is only protected by your password. A passkey (easiest) or an authenticator app is required from your next login – please add one now.' ?></p>
+    <?php endif; ?>
 
     <div class="portal-card" id="passkeys" data-passkey-register data-endpoint="<?= e(portal_link('security')) ?>" data-csrf="<?= e(csrf_token()) ?>">
       <h2>Passkeys <span class="tag">recommended</span></h2>

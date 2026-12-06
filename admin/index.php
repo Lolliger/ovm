@@ -510,7 +510,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         mfa_reset(normalize_code($r['code']));
                         audit('registration.mfa_reset', 'id ' . $r['id']);
                         mfa_notify(normalize_code($r['code']), 'All passkeys, the authenticator app and the recovery codes were removed by the organisers. You can now log in with your code and password and set them up again.');
-                        flash('Passkeys, Authenticator-App und Notfall-Codes von ' . format_code($r['code']) . ' entfernt. Die Person kann sich jetzt wieder nur mit Kennung und Passwort anmelden.');
+                        flash('Passkeys, Authenticator-App und Notfall-Codes von ' . format_code($r['code']) . ' entfernt. Bei der nächsten Anmeldung mit Kennung und Passwort muss die Person einen neuen Passkey oder eine App einrichten.');
                     }
                 }
                 redirect(admin_url(['s' => 'registrations', 'open' => (string) ($_POST['id'] ?? '')]) . '#reg-' . rawurlencode((string) ($_POST['id'] ?? '')));
@@ -1750,7 +1750,7 @@ function view_registrations(): void
             <?php endif; ?>
             <a class="btn-ghost" href="<?= e(admin_url(['s' => 'certificate', 'id' => $r['id']])) ?>" target="_blank">Zertifikat (Vorschau)</a>
             <?php $acc = normalize_code((string) ($r['code'] ?? '')); if ($acc !== '' && mfa_available($acc) && mfa_enabled($acc)): ?>
-              <form method="post" data-confirm="Passkeys, Authenticator-App und Notfall-Codes von <?= e(format_code($acc)) ?> entfernen? Nur machen, wenn die Person sich gemeldet hat und ihr sicher seid, dass sie es ist (z. B. persönlich). Danach reicht wieder Kennung + Passwort."><?= csrf_field() ?><input type="hidden" name="a" value="reg_mfa_reset"><input type="hidden" name="id" value="<?= e($r['id']) ?>"><button class="btn-ghost">Passkeys &amp; 2FA zurücksetzen</button></form>
+              <form method="post" data-confirm="Passkeys, Authenticator-App und Notfall-Codes von <?= e(format_code($acc)) ?> entfernen? Nur machen, wenn die Person sich gemeldet hat und ihr sicher seid, dass sie es ist (z. B. persönlich). Bei der nächsten Anmeldung muss sie neu einrichten."><?= csrf_field() ?><input type="hidden" name="a" value="reg_mfa_reset"><input type="hidden" name="id" value="<?= e($r['id']) ?>"><button class="btn-ghost">Passkeys &amp; 2FA zurücksetzen</button></form>
             <?php endif; ?>
             <form method="post" data-confirm="Neues Passwort erzeugen und zusammen mit der Kennung an <?= e($r['email']) ?> schicken? Das bisherige Passwort gilt dann nicht mehr."><?= csrf_field() ?><input type="hidden" name="a" value="reg_sendcreds"><input type="hidden" name="id" value="<?= e($r['id']) ?>"><button class="btn-ghost">Neue Zugangsdaten senden</button></form>
             <form method="post" data-confirm="Anmeldung wirklich löschen? Ein hochgeladenes Position Paper wird mitgelöscht."><?= csrf_field() ?><input type="hidden" name="a" value="reg_delete"><input type="hidden" name="id" value="<?= e($r['id']) ?>"><button class="btn-ghost danger">Anmeldung löschen</button></form>

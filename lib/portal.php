@@ -325,7 +325,7 @@ function login_closed_message(): string
 /* ---------- Session ---------- */
 
 /** The logged-in account (personal code or staff account name), or null. */
-function portal_account(): ?string
+function portal_account(bool $setupGate = true): ?string
 {
     start_session();
     $p = $_SESSION['portal'] ?? null;
@@ -340,6 +340,14 @@ function portal_account(): ?string
         return null;
     }
     $_SESSION['portal']['last'] = time();
+    // Passkey/2FA is required: whoever logged in without one first has to set it up.
+    if (!empty($p['mfa_setup'])) {
+        if (mfa_enabled($p['account'])) {
+            unset($_SESSION['portal']['mfa_setup']);
+        } elseif ($setupGate) {
+            redirect_to(portal_link('security'));
+        }
+    }
     return $p['account'];
 }
 
@@ -360,6 +368,9 @@ function portal_login(string $account): void
     start_session();
     session_regenerate_id(true);
     $_SESSION['portal'] = ['account' => $account, 'last' => time()];
+    if (mfa_available($account) && !mfa_enabled($account)) {
+        $_SESSION['portal']['mfa_setup'] = true;
+    }
 }
 
 /* ---------- Registrations & papers ---------- */
@@ -743,7 +754,7 @@ function portal_route(?string $sub): void
         redirect_to(login_url());
     }
 
-    $account = portal_account();
+    $account = portal_account($sub !== 'security');
 
     if ($sub === 'resolution') {
         resolution_route();
@@ -885,10 +896,6 @@ function portal_route(?string $sub): void
         $message = 'Your profile has been saved. It is now shown like this on the team page.';
     }
     $staff = is_staff_account($account);
-    if ($post && ($_POST['a'] ?? '') === 'mfa_later' && csrf_check()) {
-        $_SESSION['portal']['mfa_later'] = true;
-        redirect_to(portal_home());
-    }
     if ($post && ($_POST['a'] ?? '') === 'password') {
         $new = (string) ($_POST['new_password'] ?? '');
         if (!csrf_check()) {
@@ -1075,9 +1082,13 @@ function security_route(?string $account, bool $post): void
             } else {
                 $error = 'This code is not correct. Please check that the time on your phone is correct and enter the current code.';
             }
+        } elseif ($a === 'totp_disable' && !account_passkeys($account)) {
+            $error = 'A passkey or authenticator app is required. Add a passkey first, then you can remove the app.';
         } elseif ($a === 'totp_disable') {
             mfa_totp_disable($account);
             $message = 'The authenticator app has been removed.';
+        } elseif ($a === 'passkey_remove' && !account_totp_on($account) && count(account_passkeys($account)) <= 1) {
+            $error = 'A passkey or authenticator app is required. Add another passkey or the authenticator app first, then you can remove this one.';
         } elseif ($a === 'passkey_remove') {
             $message = mfa_passkey_remove($account, (string) ($_POST['id'] ?? '')) ? 'The passkey has been removed. Please also delete it on your device (in the password settings).' : 'Passkey not found.';
         } elseif ($a === 'recovery_new' && mfa_enabled($account)) {
@@ -1089,7 +1100,7 @@ function security_route(?string $account, bool $post): void
     $recovery = $_SESSION['mfa_recovery_show'] ?? null;
     unset($_SESSION['mfa_recovery_show']);
     $rec = account_record($account);
-    render('portal-security', ['title' => 'Login & security', 'account' => $account, 'message' => $message, 'error' => $error,
+    render('portal-security', ['title' => 'Login & security', 'account' => $account, 'setup' => !empty($_SESSION['portal']['mfa_setup']) && !mfa_enabled($account), 'message' => $message, 'error' => $error,
         'passkeys' => array_values($rec['passkeys'] ?? []), 'totp' => $rec['totp'] ?? null, 'recovery' => $recovery,
         'recoveryLeft' => count($rec['recovery'] ?? []),
         'secret' => empty($rec['totp']) ? mfa_totp_setup_secret() : null]);
