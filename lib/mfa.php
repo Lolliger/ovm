@@ -345,7 +345,7 @@ function mfa_pending(): ?array
 function mfa_finish(string $account, string $next): never
 {
     unset($_SESSION['mfa_pending']);
-    portal_login($account);
+    portal_login($account, true);
     redirect_to($next);
 }
 

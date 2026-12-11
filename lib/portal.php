@@ -363,11 +363,19 @@ function portal_after_login(): string
     };
 }
 
-function portal_login(string $account): void
+/**
+ * $ownFactor: the login was confirmed with the account's own passkey or
+ * authenticator app (or one of its recovery codes) – website admins may then
+ * switch into the admin area without the admin area's shared 2FA code.
+ */
+function portal_login(string $account, bool $ownFactor = false): void
 {
     start_session();
     session_regenerate_id(true);
     $_SESSION['portal'] = ['account' => $account, 'last' => time()];
+    if ($ownFactor) {
+        $_SESSION['portal']['mfa'] = true;
+    }
     if (mfa_available($account) && !mfa_enabled($account)) {
         $_SESSION['portal']['mfa_setup'] = true;
     }
@@ -644,7 +652,7 @@ function login_route(?string $sub): void
         }
         $next = $second ? $pending['next'] : portal_after_login();
         unset($_SESSION['mfa_pending']);
-        portal_login($account);
+        portal_login($account, true);
         audit('portal.login_passkey', format_code($account), 'portal');
         json_reply(['ok' => true, 'next' => $next]);
     }
@@ -800,20 +808,23 @@ function portal_route(?string $sub): void
         return;
     }
     if ($sub === 'admin') {
-        // Website admins switch into the admin area without the admin password;
-        // the second factor (if set up) is still asked for there.
+        // Website admins switch into the admin area without the admin password.
+        // Whoever logged in here with their own passkey/authenticator app is not
+        // asked for the admin area's shared 2FA code again; after a login with
+        // code + password only, that code is still asked for.
         if (!$post || !csrf_check() || !is_site_admin_account($account)) {
             redirect_to(portal_home());
         }
         $auth = auth_data();
-        if (totp_enabled()) {
+        $ownFactor = !empty($_SESSION['portal']['mfa']) && mfa_enabled((string) $account);
+        if (totp_enabled() && !$ownFactor) {
             $_SESSION['2fa'] = ['v' => $auth['v'] ?? null, 't' => time()];
         } else {
             $_SESSION['admin'] = true;
             $_SESSION['pwv'] = $auth['v'] ?? null;
             $_SESSION['last'] = time();
         }
-        audit('admin.login', 'from delegate area: ' . format_code((string) $account));
+        audit('admin.login', 'from delegate area' . ($ownFactor ? ' (own passkey/2FA)' : '') . ': ' . format_code((string) $account));
         redirect_to(main_origin() . url('admin/'));
     }
     if ($sub !== null) {
