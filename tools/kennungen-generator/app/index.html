@@ -6,7 +6,7 @@
 <title>OMUN Kennungen-Generator</title>
 <!--
   Oberfläche des Programms „OMUN Kennungen“ (Mac: mac/main.swift, Windows: windows/OMUN-Kennungen.ps1).
-  Die Liste Kennung + Name liegt als OMUN-Kennungen.csv auf dem Schreibtisch (oder in einem im Programm gewählten Ordner); an die Website gehen nur die Kennungen.
+  Die Liste Kennung + Name + Schule liegt als OMUN-Kennungen.csv auf dem Schreibtisch (oder in einem im Programm gewählten Ordner); an die Website gehen nur die Kennungen.
   Gleiches Format wie lib/codes.php: 8 Zeichen aus CODE_CHARS, mind. 1 Buchstabe und 1 Ziffer.
 -->
 <style>
@@ -45,6 +45,7 @@
   legend { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.35rem; padding: 0; }
   fieldset.missing legend { color: #b42318; }
   .tag { display: inline-block; font-size: 0.78rem; font-weight: 600; padding: 0.05rem 0.5rem; border-radius: 999px; background: #e3edf9; color: var(--accent); }
+  input.missing-input { border-color: #b42318; outline: 2px solid #fbd5d1; }
   .tag.team { background: #efe7fb; color: #5b2a9e; }
   .slips { display: none; }
   @media print {
@@ -60,15 +61,16 @@
 <body>
 <main>
   <h1>OMUN Kennungen</h1>
-  <p class="lead">Erzeugt persönliche Kennungen für die Anmeldung. Namen bleiben auf diesem Computer – an die Website gehen nur die Kennungen.</p>
+  <p class="lead">Erzeugt persönliche Kennungen für die Anmeldung. Namen und Schulen bleiben auf diesem Computer – an die Website gehen nur die Kennungen.</p>
 
   <div class="card warn">
     <h2>So geht's</h2>
     <ol>
       <li>Einmalig: unten die <strong>Verbindung zur Website</strong> einrichten (Schlüssel aus dem Admin unter <em>Kennungen</em>).</li>
-      <li>Wählen, ob die Kennungen für <strong>Delegierte</strong> oder fürs <strong>Team</strong> (Chairs, Conference Manager, Orga) sind. Dann Namensliste einfügen (eine Person pro Zeile) <em>oder</em> nur eine Anzahl angeben und <strong>Kennungen erzeugen</strong>.</li>
+      <li>Wählen, ob die Kennungen für <strong>Delegierte</strong> oder fürs <strong>Team</strong> (Chairs, Conference Manager, Orga) sind, und die <strong>Schule</strong> eintragen. Dann Namensliste einfügen (eine Person pro Zeile) <em>oder</em> nur eine Anzahl angeben und <strong>Kennungen erzeugen</strong>.</li>
       <li>Kennung und Name stehen danach in der Liste <strong>OMUN-Kennungen.csv</strong> (auf dem Schreibtisch, solange ihr unten keinen anderen Speicherort wählt), und die Kennungen sind auf der Website sofort freigeschaltet.</li>
       <li>Jeder Person ihre Kennung geben (z. B. mit „Zettel drucken“).</li>
+      <li>Nach dem Herausgeben der Zuteilung: unten <strong>Übersicht als Excel</strong> erstellen – Kennung, Name, Schule, E-Mail, Gremium und Land in einer Tabelle.</li>
     </ol>
   </div>
 
@@ -81,6 +83,12 @@
       </div>
       <p class="hint">Die Website zählt bei der Zuteilung nur die Kennungen für Delegierte. Conference Manager in Doppelrolle bekommen eine Team-Kennung – sie werden über ihre Anmeldung mitgezählt.</p>
     </fieldset>
+    <div style="margin-bottom: 1rem">
+      <label for="school">Schule (Pflicht – gilt für alle Kennungen dieses Durchgangs)</label>
+      <input id="school" list="schools" maxlength="120" placeholder="z. B. Oskar-von-Miller-Gymnasium München" autocomplete="off">
+      <datalist id="schools"></datalist>
+      <p class="hint">Steht in der Liste in der Spalte „Schule“ und in der Excel-Übersicht. Für mehrere Schulen bitte nacheinander erzeugen. Die Schule geht nicht an die Website.</p>
+    </div>
     <label for="names">Namensliste (optional, eine Person pro Zeile – z. B. aus Excel kopiert)</label>
     <textarea id="names" placeholder="Max Mustermann&#10;Erika Musterfrau"></textarea>
     <p class="hint">Mehrere Spalten aus Excel (z. B. Name und Schule) bleiben zusammen in einer Zeile erhalten.</p>
@@ -99,7 +107,7 @@
       <button id="dl-names" class="ghost">Diese Kennungen mit Namen speichern (CSV)</button>
       <button id="dl-upload" class="ghost">Nur diese Kennungen speichern (TXT)</button>
     </div>
-    <table><thead><tr><th>#</th><th>Kennung</th><th>Für</th><th>Name</th></tr></thead><tbody id="rows"></tbody></table>
+    <table><thead><tr><th>#</th><th>Kennung</th><th>Für</th><th>Name</th><th>Schule</th></tr></thead><tbody id="rows"></tbody></table>
   </div>
 
   <div class="card" id="memory">
@@ -107,6 +115,14 @@
     <p id="memory-info">Liste wird geladen …</p>
     <p class="hint" id="memory-hint"></p>
     <div class="actions"><button id="reveal" class="ghost" hidden>Liste im Ordner zeigen</button> <button id="move" class="ghost" hidden>Speicherort ändern …</button></div>
+  </div>
+
+  <div class="card" id="overview">
+    <h2>Übersicht als Excel</h2>
+    <p>Nach dem Herausgeben der Zuteilung: eine Excel-Datei mit <strong>Kennung, Name, Schule, E-Mail, Teilnahme, Status, Gremium und Land</strong> – für alle Kennungen der Liste, sortiert nach Schule und Name. Dazu ein zweites Blatt mit den Zahlen je Schule.</p>
+    <p class="hint">Name und Schule kommen aus der Liste auf diesem Computer, E-Mail und Zuteilung von der Website (dafür muss die Verbindung unten eingerichtet sein). Gremium und Land stehen erst drin, wenn die Zuteilung herausgegeben ist. Die Datei enthält Namen und E-Mail-Adressen: nur lokal speichern, nicht hochladen oder herumschicken.</p>
+    <div class="actions"><button id="xlsx">Übersicht als Excel erstellen</button></div>
+    <p class="msg" id="xlsx-msg" hidden></p>
   </div>
 
   <div class="card" id="site">
@@ -138,6 +154,7 @@
   const today = () => new Date().toISOString().slice(0, 10);
   const TYPES = { delegate: 'Delegierte', team: 'Team' };
   const typeTag = (t) => TYPES[t] ? `<span class="tag${t === 'team' ? ' team' : ''}">${TYPES[t]}</span>` : '<span class="hint">–</span>';
+  const schoolOf = (r) => (r.school || '').trim();
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
   function randomCode() {
@@ -155,10 +172,10 @@
    * The program around this page reads and writes the files on this computer:
    * Mac: the app answers messages (mac/main.swift); Windows: a local helper
    * answers under api/… (windows/OMUN-Kennungen.ps1). Actions:
-   *   list → {file, rows}        add {rows} → {file, rows, added}    (rows: {code, name, date, type: delegate|team|""})
+   *   list → {file, rows}        add {rows} → {file, rows, added}    (rows: {code, name, date, type: delegate|team|"", school})
    *   settings → {site, key}     settings_set {site, key}
    *   move → {file, rows, note} | {cancelled} | {error}   (asks for a folder and moves the list there)
-   *   reveal, save {name, text}, print (Mac only; Windows uses the browser)
+   *   reveal, save {name, text | base64, dir: "list"}, print (Mac only; Windows uses the browser)
    */
   const mac = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.omun;
   async function backend(action, data) {
@@ -176,12 +193,29 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  /** Binary file (the Excel overview); the Mac app suggests the folder of the list. */
+  async function saveBinary(name, bytes, mime) {
+    if (mac) {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return await backend('save', { name, base64: btoa(bin), dir: 'list' });
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return { ok: true };
+  }
+
   /* ---------- The list on the desktop ---------- */
   let listFile = null; // null = the program around this page is not running
   let listRows = [];   // [{code, name, date, type}]
 
   function showList(error) {
     const n = listRows.length;
+    const schools = [...new Set(listRows.map(schoolOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+    $('schools').innerHTML = schools.map((x) => `<option value="${esc(x)}">`).join('');
     $('reveal').hidden = !listFile;
     $('move').hidden = !listFile;
     if (error) {
@@ -189,9 +223,11 @@
     } else if (listFile) {
       const per = (t) => listRows.filter((r) => r.type === t).length;
       const unmarked = n - per('delegate') - per('team');
+      const noSchool = listRows.filter((r) => !schoolOf(r)).length;
       $('memory-info').innerHTML = `<strong>${n}</strong> Kennung${n === 1 ? '' : 'en'} in der Liste <code>${esc(listFile)}</code>`
-        + (n ? `: ${per('delegate')} für Delegierte, ${per('team')} fürs Team` + (unmarked ? `, ${unmarked} ohne Angabe (ältere)` : '') : '') + '.';
-      $('memory-hint').textContent = 'Jede neue Kennung wird sofort mit Name und Datum in diese Datei geschrieben und nie doppelt vergeben. Die Datei könnt ihr mit Excel oder Numbers öffnen – bitte nicht geöffnet lassen, während ihr Kennungen erzeugt. Sie enthält Namen und gehört nicht auf die Website.';
+        + (n ? `: ${per('delegate')} für Delegierte, ${per('team')} fürs Team` + (unmarked ? `, ${unmarked} ohne Angabe (ältere)` : '') : '') + '.'
+        + (noSchool ? ` ${noSchool} ohne Schule – die könnt ihr in Excel/Numbers in der Spalte „Schule“ nachtragen.` : '');
+      $('memory-hint').textContent = 'Jede neue Kennung wird sofort mit Name, Schule und Datum in diese Datei geschrieben und nie doppelt vergeben. Die Datei könnt ihr mit Excel oder Numbers öffnen – bitte nicht geöffnet lassen, während ihr Kennungen erzeugt. Sie enthält Namen und gehört nicht auf die Website.';
     } else {
       $('memory-info').innerHTML = '<strong class="bad">Die Liste der Kennungen ist nicht verbunden.</strong> Kennungen werden so nicht gespeichert.';
       $('memory-hint').textContent = 'Bitte diese Seite schließen und das Programm „OMUN Kennungen“ starten – nicht diese Datei direkt im Browser öffnen.';
@@ -229,12 +265,12 @@
   const siteUrl = () => site.site.replace(/\/+$/, '') + '/api/codes';
   const siteReady = () => /^https?:\/\//.test(site.site) && site.key !== '';
 
-  async function siteCall(codes) {
+  async function siteCall(codes, query) {
     const opts = { headers: { Authorization: 'Bearer ' + site.key } };
     if (codes) Object.assign(opts, { method: 'POST', body: JSON.stringify({ codes }) }, { headers: { Authorization: 'Bearer ' + site.key, 'Content-Type': 'application/json' } });
     let r;
     try {
-      r = await fetch(siteUrl(), opts);
+      r = await fetch(siteUrl() + (query || ''), opts);
     } catch (e) {
       throw new Error('Die Website ist nicht erreichbar (Internetverbindung? Adresse richtig?).');
     }
@@ -333,6 +369,12 @@
       return alert('Bitte zuerst wählen, ob die Kennungen für Delegierte oder fürs Team sind.');
     }
     const type = picked.value;
+    const school = $('school').value.trim().replace(/\s+/g, ' ');
+    $('school').classList.toggle('missing-input', !school);
+    if (!school) {
+      $('school').focus();
+      return alert('Bitte die Schule eintragen – sie gilt für alle Kennungen dieses Durchgangs.');
+    }
     $('generate').disabled = true;
     await loadList(); // the file may have changed since the page was opened
     const names = $('names').value.split(/\r?\n/).map((l) => l.replace(/\t+/g, ', ').trim()).filter(Boolean);
@@ -345,15 +387,15 @@
       const code = randomCode();
       if (used.has(code)) continue;
       used.add(code);
-      rows.push({ code, name: names[rows.length] || '', type });
+      rows.push({ code, name: names[rows.length] || '', type, school });
     }
-    $('rows').innerHTML = rows.map((r, i) => `<tr><td>${i + 1}</td><td class="code">${format(r.code)}</td><td>${typeTag(r.type)}</td><td>${esc(r.name)}</td></tr>`).join('');
+    $('rows').innerHTML = rows.map((r, i) => `<tr><td>${i + 1}</td><td class="code">${format(r.code)}</td><td>${typeTag(r.type)}</td><td>${esc(r.name)}</td><td>${esc(r.school)}</td></tr>`).join('');
     $('slips').innerHTML = rows.map((r) => `<div class="slip">OMUN – your personal code for registration and login:<strong>${format(r.code)}</strong>Register at ${esc((site.site || 'https://omun.eu').replace(/^https?:\/\//, '').replace(/\/+$/, ''))}/register${r.name ? `<div class="name">${esc(r.name)}</div>` : ''}</div>`).join('');
-    $('result-title').textContent = `${rows.length} Kennungen für ${type === 'team' ? 'das Team' : 'Delegierte'} erzeugt` + (names.length ? ' (eine pro Name)' : '');
+    $('result-title').textContent = `${rows.length} Kennungen für ${type === 'team' ? 'das Team' : 'Delegierte'} (${school}) erzeugt` + (names.length ? ' (eine pro Name)' : '');
     $('result').hidden = false;
     $('existing').value = '';
     $('names').value = '';
-    const olderRows = older.map((code) => ({ code, name: '', type }));
+    const olderRows = older.map((code) => ({ code, name: '', type, school }));
     const saved = await saveRows(olderRows.concat(rows));
     const sent = saved ? await publish(olderRows.concat(rows)) : '';
     $('msg').textContent = saved ? 'In der Liste gespeichert. ' + sent : 'NICHT gespeichert – bitte diese Kennungen nicht verwenden.';
@@ -363,13 +405,137 @@
   });
 
   $('dl-names').addEventListener('click', () => {
-    saveFile(`kennungen-mit-namen-NICHT-HOCHLADEN-${today()}.csv`, ['Kennung;Name;Für', ...rows.map((r) => format(r.code) + ';' + csvCell(r.name) + ';' + (TYPES[r.type] || ''))].join('\r\n') + '\r\n');
+    saveFile(`kennungen-mit-namen-NICHT-HOCHLADEN-${today()}.csv`, ['Kennung;Name;Für;Schule', ...rows.map((r) => format(r.code) + ';' + csvCell(r.name) + ';' + (TYPES[r.type] || '') + ';' + csvCell(r.school || ''))].join('\r\n') + '\r\n');
   });
   $('dl-upload').addEventListener('click', () => {
     // Only codes; when uploading in the admin, choose there whether they are for delegates or the team.
     const t = rows[0] && rows[0].type === 'team' ? 'team' : 'delegierte';
     saveFile(`kennungen-upload-${t}-${today()}.txt`, rows.map((r) => format(r.code)).join('\r\n') + '\r\n');
   });
+  /* ---------- Excel overview ---------- */
+  // A minimal .xlsx (Office Open XML) written by hand: a ZIP without compression
+  // holding a few XML files. No library, so it works offline and in the Mac app.
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files) { // files: [[name, string]]
+    const enc = new TextEncoder(), parts = [], central = [];
+    let offset = 0;
+    const u16 = (v) => [v & 0xFF, (v >>> 8) & 0xFF], u32 = (v) => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
+    for (const [name, text] of files) {
+      const n = enc.encode(name), d = enc.encode(text), crc = crc32(d);
+      const common = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(d.length), ...u32(d.length), ...u16(n.length), ...u16(0)];
+      const local = new Uint8Array([...u32(0x04034b50), ...common]);
+      parts.push(local, n, d);
+      central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...common, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), n);
+      offset += local.length + n.length + d.length;
+    }
+    const cdSize = central.reduce((s, p) => s + p.length, 0);
+    const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(offset), ...u16(0)]);
+    const all = [...parts, ...central, end], out = new Uint8Array(all.reduce((s, p) => s + p.length, 0));
+    let pos = 0;
+    for (const p of all) { out.set(p, pos); pos += p.length; }
+    return out;
+  }
+  const xml = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+  const colName = (i) => String.fromCharCode(65 + i);
+  /** One worksheet: header row (bold, frozen, with filter) + rows of strings/numbers. */
+  function sheetXml(header, data, widths) {
+    const cell = (v, c, r, style) => typeof v === 'number'
+      ? `<c r="${colName(c)}${r}"${style ? ` s="${style}"` : ''}><v>${v}</v></c>`
+      : `<c r="${colName(c)}${r}" t="inlineStr"${style ? ` s="${style}"` : ''}><is><t xml:space="preserve">${xml(v ?? '')}</t></is></c>`;
+    const rowsXml = [header, ...data].map((row, i) => `<row r="${i + 1}">${row.map((v, c) => cell(v, c, i + 1, i === 0 ? 1 : 0)).join('')}</row>`).join('');
+    const last = colName(header.length - 1) + (data.length + 1);
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+      + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+      + '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>'
+      + `<sheetData>${rowsXml}</sheetData><autoFilter ref="A1:${last}"/></worksheet>`;
+  }
+  function xlsx(sheets) { // [{name, header, data, widths}]
+    const ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+      + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+      + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+      + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>';
+    const rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+    const wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+      + sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets>'
+      + '<definedNames>' + sheets.map((s, i) => `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xml(s.name)}'!$A$1:$${colName(s.header.length - 1)}$${s.data.length + 1}</definedName>`).join('') + '</definedNames></workbook>';
+    const wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+      + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+    const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
+      + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F044A"/><bgColor indexed="64"/></patternFill></fill></fills>'
+      + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+      + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+      + '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>'
+      + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+    return zip([['[Content_Types].xml', ct], ['_rels/.rels', rels], ['xl/workbook.xml', wb], ['xl/_rels/workbook.xml.rels', wbRels], ['xl/styles.xml', styles],
+      ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s.header, s.data, s.widths)])]);
+  }
+
+  /** Local list (name, school) + website (e-mail, allocation) → rows of the overview. */
+  function overviewRows(local, remote) {
+    const byCode = new Map(remote.map((r) => [normalize(r.code), r]));
+    const seen = new Set();
+    const KIND = { delegate: 'Delegierte/r', chair: 'Chair', manager: 'Conference Manager', staff: 'Team' };
+    const line = (code, l, w) => {
+      let committee = w ? w.committee : '', country = w ? w.country : '';
+      if (w && w.kind === 'delegate' && !w.released) committee = committee || 'noch nicht herausgegeben';
+      return [format(code), l ? l.name : '', l ? schoolOf(l) : '', w ? w.email : '', l ? (TYPES[l.type] || '') : '',
+        w ? (w.role || KIND[w.kind] || '') : '', w ? w.status : 'nicht angemeldet', committee, country, l ? l.date || '' : ''];
+    };
+    const out = local.map((l) => { seen.add(l.code); return line(l.code, l, byCode.get(l.code)); });
+    for (const w of remote) {
+      const c = normalize(w.code);
+      if (!seen.has(c)) out.push(line(c, { name: '(nicht in der Liste)', school: '', type: '', date: '' }, w));
+    }
+    const key = (r) => [r[2] || '\uffff', r[1] || '\uffff', r[0]];
+    out.sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < 3; i++) { const c = x[i].localeCompare(y[i], 'de'); if (c) return c; } return 0; });
+    return out;
+  }
+
+  function schoolSummary(lines) {
+    const by = new Map();
+    for (const r of lines) {
+      const s = r[2] || '(ohne Schule)';
+      const e = by.get(s) || [0, 0, 0];
+      e[0]++;
+      if (r[6] !== 'nicht angemeldet') e[1]++;
+      if (r[8]) e[2]++;
+      by.set(s, e);
+    }
+    return [...by].sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([s, e]) => [s, ...e]);
+  }
+
+  $('xlsx').addEventListener('click', async () => {
+    const msg = (text, bad) => { $('xlsx-msg').hidden = false; $('xlsx-msg').textContent = text; $('xlsx-msg').className = 'msg' + (bad ? ' bad' : ''); };
+    if (!siteReady()) return msg('Bitte zuerst unten die Verbindung zur Website einrichten – E-Mail und Zuteilung kommen von dort.', true);
+    $('xlsx').disabled = true;
+    msg('Wird erstellt …');
+    try {
+      await loadList();
+      const d = await siteCall(null, '?view=overview');
+      if (!Array.isArray(d.rows)) throw new Error('Die Website kennt diese Funktion noch nicht – bitte dort zuerst das aktuelle Update einspielen.');
+      const lines = overviewRows(listRows, d.rows);
+      const file = xlsx([
+        { name: 'Übersicht', header: ['Kennung', 'Name', 'Schule', 'E-Mail', 'Für', 'Teilnahme als', 'Status', 'Gremium', 'Land', 'Erzeugt am'], data: lines, widths: [12, 26, 30, 32, 11, 22, 16, 34, 24, 17] },
+        { name: 'Schulen', header: ['Schule', 'Kennungen', 'Angemeldet', 'Mit Land'], data: schoolSummary(lines), widths: [36, 12, 12, 12] },
+      ]);
+      const res = await saveBinary(`OMUN-Uebersicht-${today()}.xlsx`, file, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (res && res.ok === false) return msg('Nicht gespeichert.', true);
+      const registered = lines.filter((r) => r[6] !== 'nicht angemeldet').length;
+      msg(`Übersicht erstellt: ${lines.length} Kennungen, ${registered} angemeldet, ${lines.filter((r) => r[8]).length} mit Land.`
+        + (d.released ? '' : ' Hinweis: Die Zuteilung ist noch nicht herausgegeben – Gremium und Land fehlen deshalb noch.'));
+    } catch (e) {
+      msg('Nicht erstellt: ' + e.message, true);
+    } finally {
+      $('xlsx').disabled = false;
+    }
+  });
+
   $('print').addEventListener('click', () => (mac ? backend('print') : window.print()));
 </script>
 </body>

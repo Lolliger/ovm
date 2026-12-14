@@ -63,7 +63,9 @@ func moveList(to dir: URL) throws -> String {
 }
 
 // MARK: - The list (CSV with ";", like Excel in German writes it)
-// Columns: Kennung;Name;Erzeugt am;Für   ("Für" = Delegierte | Team; older rows have none)
+// Columns: Kennung;Name;Erzeugt am;Für;Schule   ("Für" = Delegierte | Team; older rows have neither)
+
+let listHeader = "Kennung;Name;Erzeugt am;Für;Schule"
 
 /// "Delegierte"/"Team" in the list ↔ "delegate"/"team" for the page and the website.
 let typeLabels = ["delegate": "Delegierte", "team": "Team"]
@@ -116,7 +118,8 @@ func readList() -> [[String: String]] {
         return ["code": code,
                 "name": (cells.count > 1 ? cells[1] : "").trimmingCharacters(in: .whitespaces),
                 "date": (cells.count > 2 ? cells[2] : "").trimmingCharacters(in: .whitespaces),
-                "type": typeFromLabel(cells.count > 3 ? cells[3] : "")]
+                "type": typeFromLabel(cells.count > 3 ? cells[3] : ""),
+                "school": (cells.count > 4 ? cells[4] : "").trimmingCharacters(in: .whitespaces)]
     }
 }
 
@@ -126,7 +129,9 @@ func addToList(_ rows: [[String: Any]]) throws -> Int {
     let stamp: String = { let f = DateFormatter(); f.dateFormat = "dd.MM.yyyy HH:mm"; return f.string(from: Date()) }()
     var out = ""
     if !FileManager.default.fileExists(atPath: listURL.path) || ((try? Data(contentsOf: listURL))?.isEmpty ?? true) {
-        out += "\u{FEFF}Kennung;Name;Erzeugt am;Für\r\n" // BOM, so Excel shows umlauts correctly
+        out += "\u{FEFF}" + listHeader + "\r\n" // BOM, so Excel shows umlauts correctly
+    } else {
+        try updateHeader()
     }
     var added = 0
     for row in rows {
@@ -136,7 +141,9 @@ func addToList(_ rows: [[String: Any]]) throws -> Int {
         var name = String((row["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
         if let first = name.first, "=+-@".contains(first) { name = "'" + name } // no formulas in Excel
         let type = typeLabels[row["type"] as? String ?? ""] ?? ""
-        out += "\(code.prefix(4))-\(code.suffix(4));\(csvCell(name));\(stamp);\(type)\r\n"
+        var school = String((row["school"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        if let first = school.first, "=+-@".contains(first) { school = "'" + school }
+        out += "\(code.prefix(4))-\(code.suffix(4));\(csvCell(name));\(stamp);\(type);\(csvCell(school))\r\n"
         added += 1
     }
     guard let data = out.data(using: .utf8) else { return 0 }
@@ -149,4 +156,15 @@ func addToList(_ rows: [[String: Any]]) throws -> Int {
         try data.write(to: listURL)
     }
     return added
+}
+
+/// Older lists start with "Kennung;Name;Erzeugt am" (or without "Schule"): give them the full header line, rows stay as they are.
+func updateHeader() throws {
+    guard let text = try? String(contentsOf: listURL, encoding: .utf8) else { return }
+    let body = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
+    guard let end = body.firstIndex(where: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }) else { return }
+    let first = String(body[..<end])
+    guard first.hasPrefix("Kennung"), !first.contains("Schule") else { return }
+    let rest = body[end...].drop(while: { $0 == "\r" || $0 == "\n" || $0 == "\r\n" })
+    try ("\u{FEFF}" + listHeader + "\r\n" + rest).write(to: listURL, atomically: true, encoding: .utf8)
 }

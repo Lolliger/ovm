@@ -10,10 +10,14 @@ declare(strict_types=1);
  *                          or {"codes": [{"code": "K7QF-M3XP", "type": "team"}, …]}   (type optional; it also re-marks known codes)
  *                          → {"added": n, "known": n, "invalid": n, "marked": n, "total": n, "free": n, "free_delegate": n, "free_team": n}
  *   GET  /api/codes        → {"ok": true, "total": n, "free": n, …}   (to test the key)
+ *   GET  /api/codes?view=overview
+ *                          → {"released": n, "rows": [{code, email, role, kind, status, committee, country, released}, …]}
+ *                            for the overview (Excel) the generator builds on the organiser's computer.
+ *                            Committee and country only once the allocation has been released to that person.
  *   Header: Authorization: Bearer <key>
  *
  * The key is created in the admin under Kennungen and only its hash is stored
- * (data/generator.json). Only codes go over the line – never names.
+ * (data/generator.json). Only codes go to the website – never names or schools.
  */
 
 const GENERATOR_FILE = DATA_DIR . '/generator.json';
@@ -71,6 +75,10 @@ function codes_api_handle(): never
             'free_delegate' => count(array_filter($free, fn ($c) => code_type($c) === 'delegate')),
             'free_team' => count(array_filter($free, fn ($c) => code_type($c) === 'team'))];
     };
+    if ($method === 'GET' && ($_GET['view'] ?? '') === 'overview') {
+        audit('codes.overview', 'via generator', 'generator');
+        $send(200, codes_api_overview());
+    }
     if ($method === 'GET') {
         $send(200, ['ok' => true, 'site' => (string) c('site.name')] + $counts());
     }
@@ -94,4 +102,35 @@ function codes_api_handle(): never
     $marked = $types ? set_code_types($types) : 0;
     audit('codes.add', $added . ' via generator' . ($marked ? ', ' . $marked . ' marked' : ''), 'generator');
     $send(200, ['added' => $added, 'known' => $known, 'invalid' => $invalid, 'marked' => $marked] + $counts());
+}
+
+/** Registrations by code for the generator's overview (no test registrations). */
+function codes_api_overview(): array
+{
+    require_once __DIR__ . '/registration.php';
+    $statuses = registration_statuses();
+    $rows = [];
+    $released = 0;
+    foreach (read_json(REGISTRATIONS_FILE) as $r) {
+        $code = normalize_code((string) ($r['code'] ?? ''));
+        if ($code === '' || !empty($r['test'])) {
+            continue;
+        }
+        $visible = alloc_visible($r) && alloc_complete($r);
+        if ($visible && sits_as_delegate($r)) {
+            $released++;
+        }
+        $cm = committee_by_label((string) ($r['assigned_committee'] ?? ''));
+        $rows[] = [
+            'code' => format_code($code),
+            'email' => (string) ($r['email'] ?? ''),
+            'role' => (string) ($r['role'] ?? ''),
+            'kind' => sits_as_delegate($r) ? 'delegate' : (string) ($r['kind'] ?? registration_kind((string) ($r['role'] ?? ''))),
+            'status' => $statuses[$r['status'] ?? 'received'][1] ?? (string) ($r['status'] ?? ''),
+            'committee' => alloc_visible($r) && $cm ? trim(($cm['abbr'] ?? '') !== '' ? $cm['abbr'] . ' – ' . $cm['name'] : $cm['name']) : '',
+            'country' => alloc_visible($r) ? trim((string) ($r['assigned_country'] ?? '')) : '',
+            'released' => sits_as_delegate($r) ? !empty($r['released']) : null,
+        ];
+    }
+    return ['released' => $released, 'rows' => $rows];
 }

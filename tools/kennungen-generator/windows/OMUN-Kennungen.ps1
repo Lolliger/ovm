@@ -77,11 +77,26 @@ function Get-List {
                 if ($cells.Count -gt 2) { $date = ([string]$cells[2]).Trim() }
                 $type = ''
                 if ($cells.Count -gt 3) { $type = Get-TypeFromLabel ([string]$cells[3]) }
-                [void]$out.Add(@{ code = $code; name = $name; date = $date; type = $type })
+                $school = ''
+                if ($cells.Count -gt 4) { $school = ([string]$cells[4]).Trim() }
+                [void]$out.Add(@{ code = $code; name = $name; date = $date; type = $type; school = $school })
             }
         }
     }
     return ,$out
+}
+
+# Columns: Kennung;Name;Erzeugt am;Fuer;Schule (Fuer written with u-umlaut)
+$listHeader = "Kennung;Name;Erzeugt am;F" + [char]0x00FC + "r;Schule"
+
+# Older lists start with "Kennung;Name;Erzeugt am" (or without "Schule"): give them the full header line, rows stay as they are.
+function Update-Header {
+    $text = [System.IO.File]::ReadAllText($listFile, $utf8).Replace([string][char]0xFEFF, '')
+    $nl = $text.IndexOf("`n")
+    if ($nl -lt 0) { return }
+    $first = $text.Substring(0, $nl).TrimEnd("`r")
+    if (-not $first.StartsWith('Kennung') -or $first.Contains('Schule')) { return }
+    [System.IO.File]::WriteAllText($listFile, [string][char]0xFEFF + $listHeader + "`r`n" + $text.Substring($nl + 1), $utf8)
 }
 
 function Add-ToList($rows) {
@@ -89,8 +104,8 @@ function Add-ToList($rows) {
     foreach ($r in (Get-List)) { $have[$r.code] = $true }
     $sb = New-Object System.Text.StringBuilder
     if (-not (Test-Path -LiteralPath $listFile) -or (Get-Item -LiteralPath $listFile).Length -eq 0) {
-        [void]$sb.Append([char]0xFEFF).Append("Kennung;Name;Erzeugt am;F" + [char]0x00FC + "r`r`n")   # BOM, so Excel shows umlauts correctly
-    }
+        [void]$sb.Append([char]0xFEFF).Append($listHeader + "`r`n")   # BOM, so Excel shows umlauts correctly
+    } else { Update-Header }
     $stamp = (Get-Date).ToString('dd.MM.yyyy HH:mm')
     $added = 0
     foreach ($r in $rows) {
@@ -103,7 +118,11 @@ function Add-ToList($rows) {
         if ($name -match '[";\n]') { $name = '"' + $name.Replace('"', '""') + '"' }
         $type = ''
         if ([string]$r.type -eq 'delegate') { $type = 'Delegierte' } elseif ([string]$r.type -eq 'team') { $type = 'Team' }
-        [void]$sb.Append($code.Substring(0, 4)).Append('-').Append($code.Substring(4)).Append(';').Append($name).Append(';').Append($stamp).Append(';').Append($type).Append("`r`n")
+        $school = ([string]$r.school).Trim()
+        if ($school.Length -gt 120) { $school = $school.Substring(0, 120) }
+        if ($school -match '^[=+\-@]') { $school = "'" + $school }
+        if ($school -match '[";\n]') { $school = '"' + $school.Replace('"', '""') + '"' }
+        [void]$sb.Append($code.Substring(0, 4)).Append('-').Append($code.Substring(4)).Append(';').Append($name).Append(';').Append($stamp).Append(';').Append($type).Append(';').Append($school).Append("`r`n")
         $added++
     }
     [System.IO.File]::AppendAllText($listFile, $sb.ToString(), $utf8)

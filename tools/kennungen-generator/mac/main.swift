@@ -145,12 +145,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         case "save":
             let panel = NSSavePanel()
             panel.nameFieldStringValue = data["name"] as? String ?? "kennungen.txt"
-            panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
-            panel.beginSheetModal(for: window) { response in
-                if response == .OK, let url = panel.url {
-                    try? (data["text"] as? String ?? "").write(to: url, atomically: true, encoding: .utf8)
+            panel.directoryURL = (data["dir"] as? String) == "list" ? listURL.deletingLastPathComponent()
+                : FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
+            let write: (URL) -> Bool = { url in
+                if let b64 = data["base64"] as? String, let bytes = Data(base64Encoded: b64) { // the Excel overview
+                    return (try? bytes.write(to: url, options: [.atomic])) != nil
                 }
-                replyHandler(["ok": response == .OK], nil)
+                return (try? (data["text"] as? String ?? "").write(to: url, atomically: true, encoding: .utf8)) != nil
+            }
+            #if SELFTEST
+            if let out = ProcessInfo.processInfo.environment["OMUN_SELFTEST_SAVE"] {
+                return replyHandler(["ok": write(URL(fileURLWithPath: out))], nil)
+            }
+            #endif
+            panel.beginSheetModal(for: window) { response in
+                var ok = response == .OK
+                if ok, let url = panel.url {
+                    ok = write(url)
+                    if ok, data["base64"] != nil { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                }
+                replyHandler(["ok": ok], nil)
             }
         case "print":
             let info = NSPrintInfo.shared.copy() as! NSPrintInfo

@@ -8,7 +8,7 @@ rm -rf "$APP" build
 mkdir -p build "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 for arch in arm64 x86_64; do
-  swiftc -O -target "$arch-apple-macos12.0" main.swift List.swift -o "build/omun-$arch"
+  swiftc -O -target "$arch-apple-macos13.0" main.swift List.swift -o "build/omun-$arch"
 done
 lipo -create build/omun-arm64 build/omun-x86_64 -output "$APP/Contents/MacOS/OMUN Kennungen"
 
@@ -37,7 +37,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$(cat ../../../VERSION 2>/dev/null || echo 1.0)</string>
   <key>CFBundleVersion</key><string>1</string>
-  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSDesktopFolderUsageDescription</key><string>Die Liste der vergebenen Kennungen (OMUN-Kennungen.csv) liegt auf dem Schreibtisch.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Die Liste der vergebenen Kennungen (OMUN-Kennungen.csv) liegt in einem Ordner, den ihr im Programm gewählt habt.</string>
