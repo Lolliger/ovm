@@ -105,7 +105,12 @@ function Add-ToList($rows) {
     $sb = New-Object System.Text.StringBuilder
     if (-not (Test-Path -LiteralPath $listFile) -or (Get-Item -LiteralPath $listFile).Length -eq 0) {
         [void]$sb.Append([char]0xFEFF).Append($listHeader + "`r`n")   # BOM, so Excel shows umlauts correctly
-    } else { Update-Header }
+    } else {
+        Update-Header
+        # A list saved by Excel may end without a line break: never glue the first new row onto the last one.
+        $bytes = [System.IO.File]::ReadAllBytes($listFile)
+        if ($bytes.Length -gt 0 -and $bytes[$bytes.Length - 1] -ne 10) { [void]$sb.Append("`r`n") }
+    }
     $stamp = (Get-Date).ToString('dd.MM.yyyy HH:mm')
     $added = 0
     foreach ($r in $rows) {

@@ -132,6 +132,8 @@ func addToList(_ rows: [[String: Any]]) throws -> Int {
         out += "\u{FEFF}" + listHeader + "\r\n" // BOM, so Excel shows umlauts correctly
     } else {
         try updateHeader()
+        // A list saved by Excel/Numbers may end without a line break: never glue the first new row onto the last one.
+        if let last = (try? Data(contentsOf: listURL))?.last, last != 0x0A { out += "\r\n" }
     }
     var added = 0
     for row in rows {
