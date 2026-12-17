@@ -515,6 +515,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 redirect(admin_url(['s' => 'registrations', 'open' => (string) ($_POST['id'] ?? '')]) . '#reg-' . rawurlencode((string) ($_POST['id'] ?? '')));
 
+            case 'reg_create':
+                $errs = create_registration_by_hand((string) ($_POST['code'] ?? ''), (string) ($_POST['email'] ?? ''), (string) ($_POST['role'] ?? ''),
+                    (string) ($_POST['experience'] ?? ''), (string) ($_POST['grade'] ?? ''));
+                if ($errs) {
+                    flash(implode(' ', $errs), 'error');
+                } else {
+                    audit('registration.create_by_hand', format_code(normalize_code((string) $_POST['code'])));
+                    flash('Anmeldung für ' . format_code(normalize_code((string) $_POST['code'])) . ' angelegt. Mit der Mail zur Zuteilung bekommt die Person einen Link (14 Tage gültig), um sich anzumelden und ein Passwort zu setzen.');
+                }
+                redirect(admin_url(['s' => 'registrations']) . '#reg-create');
+
             case 'reg_sendcreds':
                 $reg = null;
                 foreach (read_json(REGISTRATIONS_FILE) as $r) {
@@ -1683,6 +1694,19 @@ function view_registrations(): void
       <?php endif; ?>
       Einstellbar unter <a href="<?= e(admin_url(['s' => 'registration'])) ?>">Anmeldung</a>.
     </p>
+    <details class="reg-create" id="reg-create">
+      <summary class="btn-ghost">Anmeldung von Hand anlegen</summary>
+      <p class="help">Für Personen, die sich nicht selbst anmelden (z. B. Nachmeldungen über die Schule). Die Kennung muss auf der Website bekannt und noch frei sein. Es wird <strong>kein Passwort</strong> gesetzt und keine Mail verschickt: Mit der Mail zur Zuteilung bekommt die Person automatisch einen Link (14 Tage gültig, einmal nutzbar), mit dem sie sich anmeldet und ein Passwort setzt. Ohne Gremiums- und Länderwünsche bekommt sie bei der Zuteilung einen freien Platz.</p>
+      <form method="post" class="reg-create-form"><?= csrf_field() ?><input type="hidden" name="a" value="reg_create">
+        <label>Kennung<input name="code" required placeholder="XXXX-XXXX" autocomplete="off" spellcheck="false"></label>
+        <label>E-Mail<input name="email" type="email" required autocomplete="off"></label>
+        <?php $roleDefs = registration_role_defs(); $defaultRole = (array_values(array_filter($roleDefs, fn ($d) => $d['kind'] === 'delegate'))[0]['name'] ?? ''); ?>
+        <label>Teilnahme als<select name="role"><?php foreach ($roleDefs as $d): ?><option<?= $d['name'] === $defaultRole ? ' selected' : '' ?>><?= e($d['name']) ?></option><?php endforeach; ?></select></label>
+        <label>MUN-Konferenzen (optional)<input name="experience" type="number" min="0" max="99" placeholder="0"></label>
+        <label>Klasse (optional)<input name="grade" maxlength="40"></label>
+        <button class="btn">Anlegen</button>
+      </form>
+    </details>
     <?php if (!$regs): ?>
       <p class="empty">Noch keine Anmeldungen.</p>
       <?php return; ?>
@@ -1717,7 +1741,7 @@ function view_registrations(): void
         <?php $st = $r['status'] ?? 'received'; ?>
         <details class="reg" id="reg-<?= e($r['id']) ?>"<?= ($_GET['open'] ?? '') === $r['id'] ? ' open' : '' ?>>
           <summary>
-            <strong><?= e(reg_display($r)) ?><?= !empty($r['is_chair']) ? ' <span class="st st-paper">Chair</span>' : '' ?><?= !empty($r['is_manager']) ? ' <span class="st st-paper">Conf. Manager</span>' : '' ?><?= !empty($r['is_admin']) ? ' <span class="st st-paper">Admin</span>' : '' ?><?= !empty($r['role_pending']) ? ' <span class="st st-waitlist">Bestätigung offen</span>' : '' ?> <span class="st st-<?= e($st) ?>"><?= e($statuses[$st][1] ?? $st) ?></span><?= !empty($r['paper']) ? ' <span class="st st-paper">Paper</span>' : '' ?></strong>
+            <strong><?= e(reg_display($r)) ?><?= !empty($r['is_chair']) ? ' <span class="st st-paper">Chair</span>' : '' ?><?= !empty($r['is_manager']) ? ' <span class="st st-paper">Conf. Manager</span>' : '' ?><?= !empty($r['is_admin']) ? ' <span class="st st-paper">Admin</span>' : '' ?><?= !empty($r['role_pending']) ? ' <span class="st st-waitlist">Bestätigung offen</span>' : '' ?><?= !empty($r['manual']) && ($r['code'] ?? '') !== '' && !account_has_password(normalize_code($r['code'])) ? ' <span class="st st-waitlist">von Hand · noch kein Passwort</span>' : '' ?> <span class="st st-<?= e($st) ?>"><?= e($statuses[$st][1] ?? $st) ?></span><?= !empty($r['paper']) ? ' <span class="st st-paper">Paper</span>' : '' ?></strong>
             <span><?= e(implode(' · ', array_filter([$r['role'] ?? '', $r['email'] ?? '']))) ?><?= !empty($r['assigned_country']) && sits_as_delegate($r) ? ' · ' . e($r['assigned_country']) : '' ?><?= !empty($r['assigned_committee']) ? ' (' . e(committee_display($r['assigned_committee'])) . ')' : '' ?></span>
             <small><?= e(date('d.m.Y H:i', strtotime($r['created']))) ?></small>
             <?php if (!is_delegate_reg($r) && ($st === 'received' || !empty($r['role_pending']))): ?>

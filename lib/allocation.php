@@ -369,8 +369,9 @@ function alloc_release(string $subject, string $text): array
             continue;
         }
         $vars = alloc_mail_vars($r);
+        $body = fill_placeholders($text, $vars) . alloc_setup_link_text($r);
         // No address (test delegates): released without an e-mail.
-        $ok = ($r['email'] ?? '') === '' || send_mail($r['email'], fill_placeholders($subject, $vars), fill_placeholders($text, $vars), c('site.email') ?: null);
+        $ok = ($r['email'] ?? '') === '' || send_mail($r['email'], fill_placeholders($subject, $vars), $body, c('site.email') ?: null);
         // Visible in the delegate area even if the mail could not be sent.
         update_json(REGISTRATIONS_FILE, function (array $regs) use ($r, $ok) {
             foreach ($regs as &$x) {
@@ -388,6 +389,27 @@ function alloc_release(string $subject, string $text): array
         }
     }
     return [$sent, $failed];
+}
+
+/**
+ * Registered by hand in the admin (no password yet): the allocation e-mail
+ * also carries a link to log in once and set a password (valid 14 days).
+ */
+function alloc_setup_link_text(array $r): string
+{
+    $account = normalize_code((string) ($r['code'] ?? ''));
+    if ($account === '' || ($r['email'] ?? '') === '' || account_has_password($account)) {
+        return '';
+    }
+    $token = create_login_token($account, SETUP_TOKEN_TTL);
+    if (!$token) {
+        return '';
+    }
+    return "\n\n---\nYou do not have a password for the " . c('site.name') . " delegate area yet. Use this link to log in "
+        . "(valid for 14 days, it works once):\n\n" . login_link($token) . "\n\n"
+        . "After logging in you first add a passkey or an authenticator app (required for every account). "
+        . "Then you can set a password in your delegate area under “Change password”. "
+        . "Your personal code is " . format_code($account) . ". If the link has expired, click “Forgot password?” on the login page.\n";
 }
 
 /**

@@ -218,6 +218,59 @@ function handle_registration(): ?array
     return ['ok' => true, 'errors' => [], 'values' => []];
 }
 
+/**
+ * Registration created by the organisers in the admin (Anmeldungen → „Anmeldung
+ * von Hand anlegen“) for someone who has not registered themselves. No password:
+ * the allocation e-mail brings a link to set one (alloc_setup_link_text()).
+ * Returns error messages (German, admin area); [] = done.
+ */
+function create_registration_by_hand(string $code, string $email, string $role, string $experience, string $grade): array
+{
+    $code = normalize_code($code);
+    $email = normalize_email(trim($email));
+    $errors = [];
+    $known = codes()[$code] ?? null;
+    if (!$known) {
+        $errors[] = 'Diese Kennung gibt es auf der Website nicht (erst im Generator erzeugen oder unter Kennungen hinzufügen).';
+    } elseif (!empty($known['reg'])) {
+        $errors[] = 'Mit dieser Kennung ist schon jemand angemeldet.';
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $errors[] = 'Bitte eine gültige E-Mail-Adresse eintragen.';
+    }
+    if (!in_array($role, registration_roles(), true)) {
+        $errors[] = 'Bitte die Teilnahmeart wählen.';
+    }
+    $n = trim($experience) === '' ? 0 : mun_conferences_input($experience);
+    if ($n === null) {
+        $errors[] = 'MUN-Konferenzen bitte als Zahl eintragen (oder leer lassen = 0).';
+    }
+    if ($errors) {
+        return $errors;
+    }
+    $kind = registration_kind($role);
+    $entry = ['id' => bin2hex(random_bytes(6)), 'created' => date('c'), 'status' => 'received'];
+    foreach (registration_fields() as $key => $_) {
+        $entry[$key] = '';
+    }
+    $entry = array_merge($entry, ['code' => $code, 'role' => $role, 'email' => $email, 'grade' => mb_substr(trim($grade), 0, 40),
+        'experience' => $kind === 'delegate' ? (string) $n : '', 'manual' => date('c')]);
+    if ($kind !== 'delegate') {
+        $entry['kind'] = $kind;
+    }
+    if (!claim_code($code, $entry['id'])) {
+        return ['Mit dieser Kennung ist schon jemand angemeldet.'];
+    }
+    append_json(REGISTRATIONS_FILE, $entry);
+    // Account without a password (only the link from the allocation e-mail logs in);
+    // the entry makes the passkey/2FA requirement apply as for everyone else.
+    update_json(ACCOUNTS_FILE, function (array $accounts) use ($code) {
+        $accounts[$code] = ($accounts[$code] ?? []) + ['manual' => date('c')];
+        return $accounts;
+    });
+    return [];
+}
+
 function notify_registration(array $entry): void
 {
     $to = (string) c('registration.notify_email');

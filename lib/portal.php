@@ -16,6 +16,7 @@ require_once __DIR__ . '/gallery.php';
 require_once __DIR__ . '/mfa.php';
 
 const LOGIN_TOKEN_TTL = 1800;       // link valid for 30 minutes
+const SETUP_TOKEN_TTL = 14 * 86400; // link in the allocation e-mail for accounts without a password
 const PORTAL_IDLE = 2 * 3600;       // logged out after 2 h without activity
 const PAPER_EXT = ['pdf', 'doc', 'docx', 'odt'];
 const PAPER_MAX_BYTES = 10 * 1024 * 1024;
@@ -46,11 +47,11 @@ function normalize_email(string $email): string
  * Creates a one-time login token for an account (personal code) and returns it,
  * or null if a link was requested for this account less than a minute ago.
  */
-function create_login_token(string $account): ?string
+function create_login_token(string $account, int $ttl = LOGIN_TOKEN_TTL): ?string
 {
     $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
     $created = true;
-    update_json(TOKENS_FILE, function (array $tokens) use ($account, $token, &$created) {
+    update_json(TOKENS_FILE, function (array $tokens) use ($account, $token, $ttl, &$created) {
         $now = time();
         $tokens = array_filter($tokens, fn ($t) => $t['exp'] > $now);
         foreach ($tokens as $t) {
@@ -59,7 +60,7 @@ function create_login_token(string $account): ?string
                 return $tokens;
             }
         }
-        $tokens[hash('sha256', $token)] = ['account' => $account, 'created' => $now, 'exp' => $now + LOGIN_TOKEN_TTL];
+        $tokens[hash('sha256', $token)] = ['account' => $account, 'created' => $now, 'exp' => $now + $ttl];
         return $tokens;
     });
     return $created ? $token : null;
@@ -187,6 +188,12 @@ function credentials_block(array $vars): string
 }
 
 /** The e-mail address of an account (from its registration), or null. */
+/** Registered by the organisers (admin → Anmeldungen → von Hand) and no password set yet. */
+function account_has_password(string $account): bool
+{
+    return !empty(read_json(ACCOUNTS_FILE)[$account]['hash']);
+}
+
 function account_email(string $account): ?string
 {
     foreach (registrations_for($account) as $r) {
