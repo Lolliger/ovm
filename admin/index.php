@@ -515,9 +515,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 redirect(admin_url(['s' => 'registrations', 'open' => (string) ($_POST['id'] ?? '')]) . '#reg-' . rawurlencode((string) ($_POST['id'] ?? '')));
 
+            case 'reg_wishes':
+                $id = (string) ($_POST['id'] ?? '');
+                [$wish, $errs] = wishes_from_admin($_POST);
+                $exp = trim((string) ($_POST['experience'] ?? ''));
+                $n = $exp === '' ? 0 : mun_conferences_input($exp);
+                if ($n === null) {
+                    $errs[] = 'MUN-Konferenzen bitte als Zahl eintragen.';
+                }
+                if ($errs) {
+                    flash(implode(' ', $errs), 'error');
+                } else {
+                    update_json(REGISTRATIONS_FILE, function (array $regs) use ($id, $wish, $n) {
+                        foreach ($regs as &$r) {
+                            if (($r['id'] ?? '') === $id && sits_as_delegate($r)) {
+                                $r = array_merge($r, $wish);
+                                $r['experience'] = (string) $n;
+                                $r['wishes_by_admin'] = date('c');
+                                unset($r['country_wishes']);
+                            }
+                        }
+                        return $regs;
+                    });
+                    audit('registration.wishes_by_admin', 'id ' . $id);
+                    flash('Wünsche gespeichert. Sie zählen bei der nächsten Berechnung der Zuteilung.');
+                }
+                redirect(admin_url(['s' => 'registrations', 'open' => $id]) . '#reg-' . rawurlencode($id));
+
             case 'reg_create':
                 $errs = create_registration_by_hand((string) ($_POST['code'] ?? ''), (string) ($_POST['email'] ?? ''), (string) ($_POST['role'] ?? ''),
-                    (string) ($_POST['experience'] ?? ''), (string) ($_POST['grade'] ?? ''));
+                    (string) ($_POST['experience'] ?? ''), (string) ($_POST['grade'] ?? ''), $_POST);
                 if ($errs) {
                     flash(implode(' ', $errs), 'error');
                 } else {
@@ -1421,6 +1448,35 @@ function country_select(string $name, string $slug, string $current): string
     return $h . '</select>';
 }
 
+/** Committee + two countries, twice (the registration form's wishes), for the admin. Countries follow the committee (admin.js). */
+function wishes_fields(array $r): void
+{
+    $cms = c('committees', []);
+    $label = fn ($cm) => trim(($cm['abbr'] ?? '') . ' – ' . $cm['name'], ' –');
+    $map = [];
+    foreach ($cms as $cm) {
+        $map[$label($cm)] = committee_countries($cm);
+    }
+    foreach ([1, 2] as $n) {
+        $cur = committee_by_label((string) ($r["committee_$n"] ?? ''));
+        $curLabel = $cur ? $label($cur) : '';
+        echo '<div class="wish-row"><label>' . $n . '. Gremium (Wunsch)<select name="committee_' . $n . '" data-wish-committee data-countries="' . e(json_encode($map, JSON_UNESCAPED_UNICODE)) . '"><option value="">– kein Wunsch –</option>';
+        foreach ($cms as $cm) {
+            echo '<option' . ($label($cm) === $curLabel ? ' selected' : '') . '>' . e($label($cm)) . '</option>';
+        }
+        echo '</select></label>';
+        foreach (['a' => '1. Land', 'b' => '2. Land'] as $x => $t) {
+            $val = (string) ($r["country_{$n}$x"] ?? '');
+            echo '<label>' . $n . '. Gremium: ' . $t . '<select name="country_' . $n . $x . '" data-wish-country="' . $n . '" data-value="' . e($val) . '"><option value="">–</option>';
+            foreach ($map[$curLabel] ?? [] as $country) {
+                echo '<option' . ($country === $val ? ' selected' : '') . '>' . e($country) . '</option>';
+            }
+            echo '</select></label>';
+        }
+        echo '</div>';
+    }
+}
+
 function committee_select(string $name, string $current): string
 {
     $sel = committee_by_label($current);
@@ -1696,7 +1752,7 @@ function view_registrations(): void
     </p>
     <details class="reg-create" id="reg-create">
       <summary class="btn-ghost">Anmeldung von Hand anlegen</summary>
-      <p class="help">Für Personen, die sich nicht selbst anmelden (z. B. Nachmeldungen über die Schule). Die Kennung muss auf der Website bekannt und noch frei sein. Es wird <strong>kein Passwort</strong> gesetzt und keine Mail verschickt: Mit der Mail zur Zuteilung bekommt die Person automatisch einen Link (14 Tage gültig, einmal nutzbar), mit dem sie sich anmeldet und ein Passwort setzt. Ohne Gremiums- und Länderwünsche bekommt sie bei der Zuteilung einen freien Platz.</p>
+      <p class="help">Für Personen, die sich nicht selbst anmelden (z. B. Nachmeldungen über die Schule). Die Kennung muss auf der Website bekannt und noch frei sein. Es wird <strong>kein Passwort</strong> gesetzt und keine Mail verschickt: Mit der Mail zur Zuteilung bekommt die Person automatisch einen Link (14 Tage gültig, einmal nutzbar), mit dem sie sich anmeldet und ein Passwort setzt. Gremiums- und Länderwünsche sind optional (nur für Delegierte) – ohne Wünsche bekommt die Person bei der Zuteilung einen freien Platz. Wünsche lassen sich später an der Anmeldung noch ändern.</p>
       <form method="post" class="reg-create-form"><?= csrf_field() ?><input type="hidden" name="a" value="reg_create">
         <label>Kennung<input name="code" required placeholder="XXXX-XXXX" autocomplete="off" spellcheck="false"></label>
         <label>E-Mail<input name="email" type="email" required autocomplete="off"></label>
@@ -1704,6 +1760,7 @@ function view_registrations(): void
         <label>Teilnahme als<select name="role"><?php foreach ($roleDefs as $d): ?><option<?= $d['name'] === $defaultRole ? ' selected' : '' ?>><?= e($d['name']) ?></option><?php endforeach; ?></select></label>
         <label>MUN-Konferenzen (optional)<input name="experience" type="number" min="0" max="99" placeholder="0"></label>
         <label>Klasse (optional)<input name="grade" maxlength="40"></label>
+        <?php wishes_fields([]); ?>
         <button class="btn">Anlegen</button>
       </form>
     </details>
@@ -1768,6 +1825,17 @@ function view_registrations(): void
             <label class="wide">Interne Notiz (nur im Admin sichtbar)<textarea name="admin_note" rows="2"><?= e($r['admin_note'] ?? '') ?></textarea></label>
             <button class="btn">Speichern</button>
           </form>
+          <?php if (sits_as_delegate($r)): ?>
+            <details class="reg-wishes"<?= !empty($r['manual']) && ($r['committee_1'] ?? '') === '' ? ' open' : '' ?>>
+              <summary>Wünsche bearbeiten (Gremien &amp; Länder, MUN-Konferenzen)</summary>
+              <?php if (!empty($r['released'])): ?><p class="help">Die Zuteilung dieser Person ist schon herausgegeben – geänderte Wünsche ändern daran nichts mehr.</p><?php endif; ?>
+              <form method="post" class="reg-create-form"><?= csrf_field() ?><input type="hidden" name="a" value="reg_wishes"><input type="hidden" name="id" value="<?= e($r['id']) ?>">
+                <label>MUN-Konferenzen<input name="experience" type="number" min="0" max="99" value="<?= e((string) ($r['experience'] ?? '')) ?>" placeholder="0"></label>
+                <?php wishes_fields($r); ?>
+                <button class="btn">Wünsche speichern</button>
+              </form>
+            </details>
+          <?php endif; ?>
           <div class="reg-actions">
             <?php if (!empty($r['paper'])): ?>
               <a class="btn-ghost" href="<?= e(admin_url(['s' => 'paper', 'id' => $r['id']])) ?>">Position Paper herunterladen (<?= e(human_size((int) $r['paper']['size'])) ?>, <?= e(date('d.m.Y', strtotime($r['paper']['uploaded']))) ?>)</a>

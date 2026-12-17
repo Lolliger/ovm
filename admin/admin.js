@@ -119,3 +119,20 @@
   qr.make();
   el.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
 })();
+
+// Admin → Anmeldungen: countries of the chosen committee for the wishes (wishes_fields() in index.php).
+document.querySelectorAll('[data-wish-committee]').forEach(function (sel) {
+  var form = sel.form, n = sel.name.slice(-1), map = JSON.parse(sel.getAttribute('data-countries') || '{}');
+  sel.addEventListener('change', function () {
+    form.querySelectorAll('[data-wish-country="' + n + '"]').forEach(function (c) {
+      var keep = c.value;
+      c.innerHTML = '<option value="">–</option>';
+      (map[sel.value] || []).forEach(function (name) {
+        var o = document.createElement('option');
+        o.textContent = name;
+        if (name === keep) o.selected = true;
+        c.appendChild(o);
+      });
+    });
+  });
+});

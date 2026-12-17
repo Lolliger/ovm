@@ -586,6 +586,47 @@ function committee_wish_label(array $cm): string
     return trim(($cm['abbr'] ?? '') . ' – ' . $cm['name'], ' –');
 }
 
+const WISH_KEYS = ['committee_1', 'country_1a', 'country_1b', 'committee_2', 'country_2a', 'country_2b'];
+
+/**
+ * Wishes entered by the organisers in the admin (German messages). Committees are
+ * stored like the registration form does ("ABBR – Name"). Returns [values, errors];
+ * everything may stay empty (= no wishes, a free seat in the allocation).
+ */
+function wishes_from_admin(array $in): array
+{
+    $v = [];
+    foreach (WISH_KEYS as $k) {
+        $v[$k] = trim(mb_substr((string) ($in[$k] ?? ''), 0, 150));
+    }
+    $errors = [];
+    foreach ([1, 2] as $n) {
+        $cm = $v["committee_$n"] !== '' ? committee_by_label($v["committee_$n"]) : null;
+        if ($v["committee_$n"] !== '' && !$cm) {
+            $errors[] = 'Das ' . $n . '. Gremium gibt es nicht.';
+            continue;
+        }
+        if ($cm) {
+            $v["committee_$n"] = trim(($cm['abbr'] ?? '') . ' – ' . $cm['name'], ' –');
+        }
+        $allowed = $cm ? committee_countries($cm) : [];
+        foreach (['a', 'b'] as $x) {
+            if ($v["country_{$n}$x"] !== '' && !in_array($v["country_{$n}$x"], $allowed, true)) {
+                $errors[] = '„' . $v["country_{$n}$x"] . '“ gibt es im ' . $n . '. Gremium nicht.';
+            }
+        }
+        if ($v["country_{$n}a"] !== '' && $v["country_{$n}a"] === $v["country_{$n}b"]) {
+            $errors[] = 'Im ' . $n . '. Gremium bitte zwei verschiedene Länder wählen.';
+        }
+    }
+    if ($v['committee_1'] === '' && $v['committee_2'] !== '') {
+        $errors[] = 'Bitte zuerst das 1. Gremium wählen.';
+    } elseif ($v['committee_1'] !== '' && $v['committee_1'] === $v['committee_2']) {
+        $errors[] = 'Bitte zwei verschiedene Gremien wählen.';
+    }
+    return [$v, $errors];
+}
+
 /** Can the wishes still be changed? Until the allocation has been released. */
 function cm_wishes_open(array $r): bool
 {

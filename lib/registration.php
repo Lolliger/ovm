@@ -224,7 +224,7 @@ function handle_registration(): ?array
  * the allocation e-mail brings a link to set one (alloc_setup_link_text()).
  * Returns error messages (German, admin area); [] = done.
  */
-function create_registration_by_hand(string $code, string $email, string $role, string $experience, string $grade): array
+function create_registration_by_hand(string $code, string $email, string $role, string $experience, string $grade, array $wishes = []): array
 {
     $code = normalize_code($code);
     $email = normalize_email(trim($email));
@@ -245,16 +245,18 @@ function create_registration_by_hand(string $code, string $email, string $role, 
     if ($n === null) {
         $errors[] = 'MUN-Konferenzen bitte als Zahl eintragen (oder leer lassen = 0).';
     }
+    $kind = registration_kind($role);
+    [$wish, $wishErrors] = $kind === 'delegate' ? wishes_from_admin($wishes) : [[], []];
+    $errors = array_merge($errors, $wishErrors);
     if ($errors) {
         return $errors;
     }
-    $kind = registration_kind($role);
     $entry = ['id' => bin2hex(random_bytes(6)), 'created' => date('c'), 'status' => 'received'];
     foreach (registration_fields() as $key => $_) {
         $entry[$key] = '';
     }
     $entry = array_merge($entry, ['code' => $code, 'role' => $role, 'email' => $email, 'grade' => mb_substr(trim($grade), 0, 40),
-        'experience' => $kind === 'delegate' ? (string) $n : '', 'manual' => date('c')]);
+        'experience' => $kind === 'delegate' ? (string) $n : '', 'manual' => date('c')], $wish);
     if ($kind !== 'delegate') {
         $entry['kind'] = $kind;
     }
